@@ -47,7 +47,7 @@ object LocationFilter {
 
     /**
      * The position of the UE: the most recent last known location of the providers that is not older than maxAgeMs; null when the platform
-     * does not tell (no permission, no location). The age is the option locationMaxAgeSeconds of config.properties.xml.
+     * does not tell (no permission, no location). The age is the option locationMaxAgeSeconds of a5gmsmediasessionhandler.properties.xml.
      */
     @SuppressLint("MissingPermission")
     fun currentPosition(context: Context, maxAgeMs: Long): UePosition? {

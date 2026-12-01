@@ -16,7 +16,7 @@ abstract class ReportingController(
 
     val utils = Utils()
 
-    /** How many reports that the Media AF answered with 503 are kept, and how long to wait without a Retry-After header (config.properties.xml) */
+    /** How many reports that the Media AF answered with 503 are kept, and how long to wait without a Retry-After header (a5gmsmediasessionhandler.properties.xml) */
     var maxStoredReports = 10
     var retryDefaultSeconds = 30L
 

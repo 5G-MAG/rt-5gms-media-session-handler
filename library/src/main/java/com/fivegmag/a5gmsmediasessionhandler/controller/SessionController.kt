@@ -33,7 +33,7 @@ class SessionController(
         }
     }
 
-    /** The conformance profiles that the device supports (property supportedProfiles of config.properties.xml); empty: all */
+    /** The conformance profiles that the device supports (property supportedProfiles of a5gmsmediasessionhandler.properties.xml); empty: all */
     var supportedProfiles: Set<String> = emptySet()
 
     fun registerClient(msg: Message) {

@@ -4,7 +4,8 @@ plugins {
 }
 
 android {
-    namespace 'com.fivegmag.a5gmsmediasessionhandler'
+    // differs from the namespace of :library; the classes of this module stay in the package com.fivegmag.a5gmsmediasessionhandler
+    namespace 'com.fivegmag.a5gmsmediasessionhandler.app'
     compileSdk 37
 
     defaultConfig {
@@ -35,10 +36,6 @@ android {
     kotlin {
         jvmToolchain(17)
     }
-    testOptions {
-        // the unit tests build objects of the platform (Messenger, Log) that do nothing there
-        unitTests.returnDefaultValues = true
-    }
 }
 
 dependencies {
@@ -47,23 +44,16 @@ dependencies {
     implementation 'com.google.android.material:material:1.13.0'
     implementation 'androidx.constraintlayout:constraintlayout:2.2.1'
     implementation("com.google.android.gms:play-services-oss-licenses:17.5.1")
-    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
     testImplementation 'junit:junit:4.13.2'
-    testImplementation 'io.mockk:mockk:1.13.13'
     androidTestImplementation 'androidx.test.ext:junit:1.3.0'
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.7.0'
 
-    implementation 'org.greenrobot:eventbus:3.3.1'
 
     // 5GMAG
+    // the Media Session Handler (Messenger service, Service URL handler, permissions)
+    implementation project(':library')
+    // for the version number of the library that the main activity logs
     implementation 'com.fivegmag:a5gmscommonlibrary:1.4.0'
-    // the MQTT 5 client of the resource update notification channel (TS 26.510 clause 10.2)
-    implementation 'org.eclipse.paho:org.eclipse.paho.mqttv5.client:1.2.5'
-
-    // Retrofit
-    def retrofit_version = "2.9.0"
-    implementation "com.squareup.retrofit2:retrofit:$retrofit_version"
-    implementation "com.squareup.retrofit2:converter-gson:$retrofit_version"
 }
 
 task CaptureLibraryVersion {

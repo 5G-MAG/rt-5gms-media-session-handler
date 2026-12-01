@@ -82,7 +82,7 @@ class MediaSessionHandlerMessengerService : Service() {
     }
 
     private fun loadConfiguration() : Properties{
-        return Utils().loadConfiguration(this.assets, "config.properties.xml")
+        return Utils().loadConfiguration(this.assets, "a5gmsmediasessionhandler.properties.xml")
     }
 
     private fun reset() {

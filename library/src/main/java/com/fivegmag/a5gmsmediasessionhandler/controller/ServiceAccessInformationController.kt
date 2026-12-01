@@ -440,7 +440,7 @@ class ServiceAccessInformationController(
     /**
      * The seconds for which a response can be used without asking the Media AF again (TS 26.510 V19.2.0 clause 7.1.4.2: the max-age of Cache-Control
      * is the time-to-live of the resource; RFC 9111 clause 4.2): the smaller of the max-age less Age and the time to Expires; the refresh period of
-     * config.properties.xml when the response has neither; none for no-cache and no-store
+     * a5gmsmediasessionhandler.properties.xml when the response has neither; none for no-cache and no-store
      */
     internal fun getFreshnessSeconds(headers: Headers, now: Long = clock()): Long {
         val directives = headers.get("cache-control")?.split(',')?.map { it.trim().lowercase() } ?: emptyList()
@@ -449,7 +449,7 @@ class ServiceAccessInformationController(
         return computeRefreshTimerValue(periodByMaxAgeHeader, periodByExpiresHeader, defaultServiceAccessInformationTimerInterval)
     }
 
-    /** The shortest refresh period in seconds (config.properties.xml, default 1): a max-age of 0 would make the check loop without pause */
+    /** The shortest refresh period in seconds (a5gmsmediasessionhandler.properties.xml, default 1): a max-age of 0 would make the check loop without pause */
     var minimumRefreshSeconds: Long = 1L
 
     /** The refresh period in seconds, not below minimumRefreshSeconds */

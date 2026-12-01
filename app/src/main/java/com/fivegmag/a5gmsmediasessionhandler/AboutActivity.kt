@@ -1,5 +1,7 @@
 package com.fivegmag.a5gmsmediasessionhandler
 
+import com.fivegmag.a5gmsmediasessionhandler.app.R
+
 import androidx.appcompat.app.AppCompatActivity
 import android.os.Bundle
 

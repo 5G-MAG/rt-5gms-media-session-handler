@@ -1,0 +1,87 @@
+plugins {
+    id 'com.android.library'
+    id 'maven-publish'
+}
+
+// The Media Session Handler as an Android library: an application that depends on it gets the Messenger service, the URL handler of
+// the 3GPP Service URL (ServiceUrlActivity) and the permissions through the manifest merger. The `app` module is the standalone
+// Media Session Handler application on top of it.
+android {
+    namespace 'com.fivegmag.a5gmsmediasessionhandler'
+    compileSdk 37
+
+    defaultConfig {
+        minSdk 29
+        targetSdk 34
+        versionCode 1
+        versionName "1.4.0"
+
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlin {
+        jvmToolchain(17)
+    }
+    testOptions {
+        // the unit tests build objects of the platform (Messenger, Log) that do nothing there
+        unitTests.returnDefaultValues = true
+    }
+    publishing {
+        singleVariant('release') {
+            withSourcesJar()
+        }
+    }
+}
+
+afterEvaluate {
+    publishing {
+        publications {
+            release(MavenPublication) {
+                groupId = 'com.fivegmag'
+                artifactId = 'a5gmsmediasessionhandler'
+                version = '1.4.0'
+
+                from components.release
+            }
+        }
+
+        repositories {
+            maven {
+                name = "GitHubPackages"
+                url = "https://maven.pkg.github.com/5g-mag/rt-5gms-media-session-handler"
+                credentials {
+                    username = System.getenv("GITHUB_ACTOR")
+                    password = System.getenv("GITHUB_TOKEN")
+                }
+            }
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core-ktx:1.18.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+    implementation 'org.greenrobot:eventbus:3.3.1'
+
+    // 5GMAG
+    implementation 'com.fivegmag:a5gmscommonlibrary:1.4.0'
+    // the MQTT 5 client of the resource update notification channel (TS 26.510 clause 10.2)
+    implementation 'org.eclipse.paho:org.eclipse.paho.mqttv5.client:1.2.5'
+
+    // Retrofit
+    def retrofit_version = "2.9.0"
+    implementation "com.squareup.retrofit2:retrofit:$retrofit_version"
+    implementation "com.squareup.retrofit2:converter-gson:$retrofit_version"
+
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'io.mockk:mockk:1.13.13'
+}

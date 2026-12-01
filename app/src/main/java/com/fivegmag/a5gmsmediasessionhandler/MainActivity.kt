@@ -17,6 +17,8 @@ import android.view.Menu
 import android.view.MenuItem
 import android.widget.TextView
 import com.fivegmag.BaseActivity
+import com.fivegmag.a5gmsmediasessionhandler.app.BuildConfig
+import com.fivegmag.a5gmsmediasessionhandler.app.R
 
 const val TAG_MEDIA_SESSION_HANDLER = "5GMS Media Session Handler"
 
