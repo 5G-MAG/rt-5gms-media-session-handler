@@ -415,7 +415,7 @@ class ServiceAccessInformationController(
                             // unless the timer was stopped meanwhile (the media delivery session ended)
                             val data = clientsSessionData[sendingUid]?.serviceAccessInformationSessionData
                             if (data?.requestTimer != null) {
-                                startServiceAccessInformationUpdateTimer(data.responseHeaders ?: Headers.of(), sendingUid, provisioningSessionId)
+                                startServiceAccessInformationUpdateTimer(data.responseHeaders ?: Headers.Builder().build(), sendingUid, provisioningSessionId)
                             }
                         }
                     })

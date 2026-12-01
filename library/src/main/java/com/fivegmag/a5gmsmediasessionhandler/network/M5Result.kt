@@ -3,6 +3,7 @@ package com.fivegmag.a5gmsmediasessionhandler.network
 import com.google.gson.Gson
 import com.google.gson.JsonSyntaxException
 import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import retrofit2.Call
@@ -41,7 +42,7 @@ data class M5Result<T>(
 
 object M5Calls {
     private val gson = Gson()
-    private val json = MediaType.parse("application/json")
+    private val json = "application/json".toMediaTypeOrNull()
 
     fun body(resource: Any): RequestBody = RequestBody.create(json, gson.toJson(resource))
 

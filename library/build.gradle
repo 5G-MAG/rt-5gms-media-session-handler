@@ -81,6 +81,9 @@ dependencies {
     def retrofit_version = "2.9.0"
     implementation "com.squareup.retrofit2:retrofit:$retrofit_version"
     implementation "com.squareup.retrofit2:converter-gson:$retrofit_version"
+    // explicit, because Retrofit 2.9.0 brings OkHttp 3.14.9 and a host application usually resolves a 4.x (conflict resolution takes the highest):
+    // the library must be compiled against the version that the host runs, and use only the public API of it (OkHttp.VERSION is public in 4.x)
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
 
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'io.mockk:mockk:1.13.13'

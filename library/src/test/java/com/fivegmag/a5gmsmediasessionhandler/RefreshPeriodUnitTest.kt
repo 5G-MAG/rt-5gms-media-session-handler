@@ -1,5 +1,6 @@
 package com.fivegmag.a5gmsmediasessionhandler
 
+import okhttp3.Headers.Companion.headersOf
 import com.fivegmag.a5gmsmediasessionhandler.controller.ServiceAccessInformationController
 import org.junit.Assert.assertEquals
 import okhttp3.Headers
@@ -47,14 +48,14 @@ class RefreshPeriodUnitTest {
     @Test
     fun anExpiresInTheFutureGivesTheSecondsUntilIt() {
         val now = 1_800_000_000_000L
-        val headers = Headers.of("Expires", httpDate(now + 100_000))
+        val headers = headersOf("Expires", httpDate(now + 100_000))
         assertEquals(100L, controller.getPeriodFromExpiresHeader(headers, now))
     }
 
     @Test
     fun anExpiresInThePastGivesZeroNotTheTimeSinceIt() {
         val now = 1_800_000_000_000L
-        val headers = Headers.of("Expires", httpDate(now - 3_600_000))
+        val headers = headersOf("Expires", httpDate(now - 3_600_000))
         assertEquals(0L, controller.getPeriodFromExpiresHeader(headers, now))
         assertEquals(1L, controller.getRefreshTimerValue(-1, controller.getPeriodFromExpiresHeader(headers, now), 10))
     }
@@ -66,16 +67,16 @@ class RefreshPeriodUnitTest {
         val at = java.time.Instant.ofEpochMilli(now + 100_000)
         val rfc850 = java.time.format.DateTimeFormatter.ofPattern("EEEE, dd-MMM-yy HH:mm:ss 'GMT'", java.util.Locale.US).withZone(java.time.ZoneOffset.UTC)
         val asctime = java.time.format.DateTimeFormatter.ofPattern("EEE MMM ppd HH:mm:ss yyyy", java.util.Locale.US).withZone(java.time.ZoneOffset.UTC)
-        assertEquals(100L, controller.getPeriodFromExpiresHeader(Headers.of("Expires", rfc850.format(at)), now))
-        assertEquals(100L, controller.getPeriodFromExpiresHeader(Headers.of("Expires", asctime.format(at)), now))
+        assertEquals(100L, controller.getPeriodFromExpiresHeader(headersOf("Expires", rfc850.format(at)), now))
+        assertEquals(100L, controller.getPeriodFromExpiresHeader(headersOf("Expires", asctime.format(at)), now))
     }
 
     @Test
-    fun withoutAnExpiresHeaderThereIsNoPeriod() = assertEquals(-1L, controller.getPeriodFromExpiresHeader(Headers.of()))
+    fun withoutAnExpiresHeaderThereIsNoPeriod() = assertEquals(-1L, controller.getPeriodFromExpiresHeader(headersOf()))
 
     @Test
     fun anExpiresThatIsNotADateMeansAlreadyExpired() {
-        assertEquals(0L, controller.getPeriodFromExpiresHeader(Headers.of("Expires", "0")))
-        assertEquals(0L, controller.getPeriodFromExpiresHeader(Headers.of("Expires", "tomorrow")))
+        assertEquals(0L, controller.getPeriodFromExpiresHeader(headersOf("Expires", "0")))
+        assertEquals(0L, controller.getPeriodFromExpiresHeader(headersOf("Expires", "tomorrow")))
     }
 }

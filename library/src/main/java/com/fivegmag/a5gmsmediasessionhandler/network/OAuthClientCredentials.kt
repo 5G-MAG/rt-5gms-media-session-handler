@@ -31,8 +31,8 @@ class OAuthClientCredentials(
             .post(form.build())
             .build()
         httpClient.newCall(request).execute().use { response ->
-            val body = response.body()?.string() ?: ""
-            if (!response.isSuccessful) throw IOException("The token endpoint answered ${response.code()}: $body")
+            val body = response.body?.string() ?: ""
+            if (!response.isSuccessful) throw IOException("The token endpoint answered ${response.code}: $body")
             try {
                 val json = JsonParser().parse(body).asJsonObject
                 val token = json["access_token"].asString

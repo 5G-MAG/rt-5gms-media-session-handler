@@ -17,6 +17,7 @@ import com.fivegmag.a5gmsmediasessionhandler.models.ConsumptionReportingSessionD
 import com.fivegmag.a5gmsmediasessionhandler.network.IConsumptionReportingApi
 import com.fivegmag.a5gmsmediasessionhandler.service.OutgoingMessageHandler
 import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import org.json.JSONObject
 import okhttp3.RequestBody
 import org.greenrobot.eventbus.Subscribe
@@ -80,7 +81,7 @@ class ConsumptionReportingController(
         val clientSessionData = clientsSessionData[clientId]
         val provisioningSessionId =
             clientSessionData?.serviceAccessInformationSessionData?.serviceAccessInformation?.provisioningSessionId
-        val mediaType = MediaType.parse(ContentTypes.JSON)
+        val mediaType = ContentTypes.JSON.toMediaTypeOrNull()
         val requestBody: RequestBody = RequestBody.create(mediaType, reportWithSessionId)
 
         // clause 5.3.6.2: with several Media AF addresses, one is chosen at random for each submission

@@ -19,6 +19,7 @@ import com.fivegmag.a5gmsmediasessionhandler.models.QoeMetricsReportingSessionDa
 import com.fivegmag.a5gmsmediasessionhandler.network.IMetricsReportingApi
 import com.fivegmag.a5gmsmediasessionhandler.service.OutgoingMessageHandler
 import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
@@ -250,7 +251,7 @@ class QoeMetricsReportingController(
         // clause 5.3.5.2: with several Media AF addresses, one is chosen at random for each submission
         if (clientMetricsReportingConfiguration.serverAddresses.size > 1) setReportingEndpoint(clientId, clientMetricsReportingConfiguration)
         val api = qoeMetricsReportingSessionDataEntry.api ?: return
-        val mediaType = MediaType.parse(ContentTypes.QOE_REPORT_XML)
+        val mediaType = ContentTypes.QOE_REPORT_XML.toMediaTypeOrNull()
         val requestBody: RequestBody? = metricsString?.let { RequestBody.create(mediaType, it) }
         val provisioningSessionId =
             clientSessionData.serviceAccessInformationSessionData.serviceAccessInformation?.provisioningSessionId

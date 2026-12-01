@@ -435,7 +435,7 @@ class IncomingMessageHandler(
             mediaDeliverySessionId?.let { builder.header(SessionIdentifierHeader.NAME, SessionIdentifierHeader.value(it)) }
             val request = builder.build()
             okHttpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) null else Pair(response.body()?.string() ?: "", response.request().url().toString())
+                if (!response.isSuccessful) null else Pair(response.body?.string() ?: "", response.request.url.toString())
             }
         } catch (e: Exception) {
             Log.w(TAG, "The manifest cannot be read for its metrics configuration: " + e.message)

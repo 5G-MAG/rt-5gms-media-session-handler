@@ -1,5 +1,6 @@
 package com.fivegmag.a5gmsmediasessionhandler
 
+import okhttp3.Headers.Companion.headersOf
 import android.os.Messenger
 import com.fivegmag.a5gmscommonlibrary.models.ServiceListEntry
 import com.fivegmag.a5gmsmediasessionhandler.controller.ServiceAccessInformationController
@@ -254,18 +255,18 @@ class ServiceAccessInformationCacheUnitTest {
     fun freshnessIsTheSmallerOfMaxAgeAndExpires() {
         val expires = java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'GMT'", java.util.Locale.ENGLISH)
             .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(now + 20_000))
-        assertEquals(60L, controller.getFreshnessSeconds(Headers.of("Cache-Control", "max-age=60"), now))
-        assertEquals(20L, controller.getFreshnessSeconds(Headers.of("Cache-Control", "max-age=60", "Expires", expires), now))
-        assertEquals(20L, controller.getFreshnessSeconds(Headers.of("Expires", expires), now))
+        assertEquals(60L, controller.getFreshnessSeconds(headersOf("Cache-Control", "max-age=60"), now))
+        assertEquals(20L, controller.getFreshnessSeconds(headersOf("Cache-Control", "max-age=60", "Expires", expires), now))
+        assertEquals(20L, controller.getFreshnessSeconds(headersOf("Expires", expires), now))
     }
 
     @Test
     fun withoutMaxAgeOrExpiresTheConfiguredRefreshPeriodApplies() =
-        assertEquals(3600L, controller.getFreshnessSeconds(Headers.of("ETag", "\"v1\""), now))
+        assertEquals(3600L, controller.getFreshnessSeconds(headersOf("ETag", "\"v1\""), now))
 
     @Test
     fun noStoreAndNoCacheLeaveNoFreshness() {
-        assertEquals(0L, controller.getFreshnessSeconds(Headers.of("Cache-Control", "no-store"), now))
-        assertEquals(0L, controller.getFreshnessSeconds(Headers.of("Cache-Control", "no-cache"), now))
+        assertEquals(0L, controller.getFreshnessSeconds(headersOf("Cache-Control", "no-store"), now))
+        assertEquals(0L, controller.getFreshnessSeconds(headersOf("Cache-Control", "no-cache"), now))
     }
 }
