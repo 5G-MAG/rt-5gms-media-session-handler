@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.os.Message
 import android.util.Log
 import com.fivegmag.a5gmscommonlibrary.helpers.Utils
+import com.fivegmag.a5gmscommonlibrary.models.RtcClientConfiguration
 import com.fivegmag.a5gmscommonlibrary.models.ServiceAccessInformation
 import com.fivegmag.a5gmscommonlibrary.models.ServiceListEntry
 import com.fivegmag.a5gmscommonlibrary.models.StreamingAccess
@@ -43,6 +44,9 @@ class ServiceAccessInformationController(
 
     /** Called when an update of the Service Access Information changes the streaming access (TS 26.510 V19.2.0 table 11.2.3-2) */
     var onStreamingAccessUpdated: ((Int, StreamingAccess) -> Unit)? = null
+
+    /** Called when an update of the Service Access Information changes the RTC Client configuration (TS 26.510 V19.2.0 table 11.2.3-2) */
+    var onRtcClientConfigurationUpdated: ((Int, RtcClientConfiguration) -> Unit)? = null
 
     /** The Service Access Information of a running session nominates a notification channel that the held one did not (clause 5.3.2.3: if notificationURL is present, connect) */
     var onNotificationUrlChanged: ((Int, String) -> Unit)? = null
@@ -321,6 +325,13 @@ class ServiceAccessInformationController(
             updatedStreamingAccess != previousServiceAccessInformation.streamingAccess
         ) {
             onStreamingAccessUpdated?.invoke(clientId, updatedStreamingAccess)
+        }
+
+        val updatedRtcClientConfiguration = resource.rtcClientConfiguration
+        if (previousServiceAccessInformation != null && updatedRtcClientConfiguration != null &&
+            updatedRtcClientConfiguration != previousServiceAccessInformation.rtcClientConfiguration
+        ) {
+            onRtcClientConfigurationUpdated?.invoke(clientId, updatedRtcClientConfiguration)
         }
 
         val notificationUrl = resource.notificationURL

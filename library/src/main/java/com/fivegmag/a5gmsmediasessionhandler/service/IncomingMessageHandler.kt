@@ -14,6 +14,7 @@ import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerEvents
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerMessageTypes
 import com.fivegmag.a5gmscommonlibrary.helpers.Utils
 import com.fivegmag.a5gmscommonlibrary.models.EntryPoint
+import com.fivegmag.a5gmscommonlibrary.models.RtcClientConfiguration
 import com.fivegmag.a5gmscommonlibrary.models.ServiceListEntry
 import com.fivegmag.a5gmscommonlibrary.models.StreamingAccess
 import com.fivegmag.a5gmscommonlibrary.session.PlaybackRequest
@@ -721,6 +722,23 @@ class IncomingMessageHandler(
         )
     }
 
+    /** RTC_CLIENT_CONFIGURATION_UPDATED (table 11.2.3-2): the update of the Service Access Information changed the RTC Client configuration */
+    internal fun notifyRtcClientConfigurationUpdated(clientId: Int, rtcClientConfiguration: RtcClientConfiguration) {
+        val session = clientsSessionData[clientId] ?: return
+        if (session.generalStatus == null) return
+        val notification = Bundle()
+        notification.putString(
+            SessionHandlerBundleKeys.MEDIA_DELIVERY_SESSION_IDENTIFIER,
+            session.mediaDeliverySessionId
+        )
+        notification.putParcelable(SessionHandlerBundleKeys.RTC_CLIENT_CONFIGURATION, rtcClientConfiguration)
+        outgoingMessageHandler.sendNotification(
+            SessionHandlerEvents.Notification.RTC_CLIENT_CONFIGURATION_UPDATED,
+            notification,
+            session.messenger
+        )
+    }
+
     private fun handleSetM5Endpoint(msg: Message) {
         serviceAccessInformationController.setM5Endpoint(msg)
     }
@@ -795,6 +813,7 @@ class IncomingMessageHandler(
         dynamicPolicyController.ueLocation = { context?.let { LocationFilter.typedLocationOf(LocationFilter.currentCell(it)) } }
         networkAssistanceController.ueLocation = dynamicPolicyController.ueLocation
         serviceAccessInformationController.onStreamingAccessUpdated = ::notifyStreamingAccessUpdated
+        serviceAccessInformationController.onRtcClientConfigurationUpdated = ::notifyRtcClientConfigurationUpdated
         serviceAccessInformationController.onNotificationUrlChanged = { clientId, url ->
             clientsSessionData[clientId]?.serviceAccessInformationSessionData?.cacheKey?.externalServiceId?.let {
                 notificationChannelController.connect(clientId, url, it, keepSubTopics = true)
