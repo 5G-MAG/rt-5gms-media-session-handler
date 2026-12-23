@@ -121,11 +121,20 @@ object DynamicPolicyRequests {
      * qoSMonitoringRequired of the request (TS 26.512 V19.3.0 clause 4.7.3): "When instantiating a Policy Template whose Policy Template Binding
      * indicates qoSMonitoringEnablementPreference set to true, the Media Session Handler shall set the qoSMonitoringRequired flag to true in the
      * Dynamic Policy request only if the Media Player is capable of consuming QoS monitoring results." The Media Player says so with
-     * CAPABILITY_QOS (table 13.2.4-2: "capable of reacting to QoS monitoring results"). The Policy Template itself stays the one that the
-     * application named by the Service Operation Point reference: an external reference identifies one Policy Template (clause 11.3.1.2).
+     * CAPABILITY_QOS (table 13.2.4-2: "capable of reacting to QoS monitoring results").
      */
     fun qoSMonitoringRequired(binding: PolicyTemplateBinding, playerCapabilities: Set<String>): Boolean =
         binding.qoSMonitoringEnablementPreference && MediaPlayerCapabilities.CAPABILITY_QOS in playerCapabilities
+
+    /**
+     * Whether the Policy Template of the binding may be selected for the Media Player (TS 26.512 V19.3.0 clause 4.7.3): "The Media Session
+     * Handler shall interrogate the capabilities of the Media Player in order to discover whether it is capable of consuming QoS monitoring
+     * results and shall select a Policy Template that indicates the preference for QoS monitoring functionality only if the Media Player has
+     * this capability." An external reference identifies one Policy Template (clause 11.3.1.2), so a point whose template prefers QoS
+     * monitoring is not one for a Media Player without CAPABILITY_QOS.
+     */
+    fun mayBeSelected(binding: PolicyTemplateBinding, playerCapabilities: Set<String>): Boolean =
+        !binding.qoSMonitoringEnablementPreference || MediaPlayerCapabilities.CAPABILITY_QOS in playerCapabilities
 
     /**
      * The Dynamic Policy Instance of clause 5.3.3.2: the media delivery session, the Policy Template of the Service Operation Point, one

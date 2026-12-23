@@ -51,7 +51,8 @@ data class ActivationResult(
  * prefers L4S and the Media Player declares CAPABILITY_L4S; table 11.3.1.2-2 calls l4SEnabled the activation "by both the Media AF and by
  * the Media Access Function", so l4SEnabled, L4S_ENABLED and the status report ECN marking for L4S only for a Media Player with CAPABILITY_L4S.
  * qoSMonitoringRequired is set only if the Service Operation Point prefers QoS monitoring and the Media Player declares CAPABILITY_QOS (clause
- * 4.7.3). The Media AF's qoSMonitoringEnabled is returned and kept in the status; QOS_MONITORING_ENABLED and QOS_MONITORING_RESULTS go only to
+ * 4.7.3), and a Service Operation Point that prefers QoS monitoring is not selected at all for a Media Player without it: it is refused with
+ * ERROR_INVALID_SERVICE_OPERATION_POINT. The Media AF's qoSMonitoringEnabled is returned and kept in the status; QOS_MONITORING_ENABLED and QOS_MONITORING_RESULTS go only to
  * a Media Player with CAPABILITY_QOS, which clause 4.9.3 has subscribe to them ("If the Media Player is capable of consuming QoS monitoring results").
  * A requirement needs a qosSpecification (clause 5.3.3.2 item 4), so neither flag is sent without target bit rates.
  */
@@ -117,9 +118,9 @@ class DynamicPolicyService(
         return null
     }
 
-    private fun invalidServiceOperationPoint(reference: String): Nothing? {
+    private fun invalidServiceOperationPoint(reference: String, reason: String = "the Service Operation Point [$reference] is not one of this media delivery session"): Nothing? {
         emit(ClientEvent.of(SessionHandlerEvents.Error.ERROR_INVALID_SERVICE_OPERATION_POINT, mediaDeliverySessionId, Keys.SERVICE_OPERATION_POINT_REFERENCE to reference))
-        return fail("the Service Operation Point [$reference] is not one of this media delivery session")
+        return fail(reason)
     }
 
     /**
@@ -150,6 +151,11 @@ class DynamicPolicyService(
         lastFailure = null
         val sai = serviceAccessInformation() ?: return fail("no Service Access Information")
         val binding = DynamicPolicyRequests.bindingFor(sai, reference) ?: return invalidServiceOperationPoint(reference)
+        // clause 4.7.3: a Policy Template that prefers QoS monitoring is selected only for a Media Player that can consume the results; only a
+        // point that prefers it makes the Media Player interrogated here (the capabilities are asked for once per media delivery session)
+        if (binding.qoSMonitoringEnablementPreference && !DynamicPolicyRequests.mayBeSelected(binding, capabilitiesOfPlayer())) {
+            return invalidServiceOperationPoint(reference, "the Policy Template of the Service Operation Point [$reference] prefers QoS monitoring and the Media Player cannot consume the results")
+        }
 
         // clause 5.3.3.2 item 5: the Policy Template that is provisioned with a Background Data Transfer specification needs the bdtSpecification
         val isBackgroundDataTransfer = !binding.bdtWindows.isNullOrEmpty()

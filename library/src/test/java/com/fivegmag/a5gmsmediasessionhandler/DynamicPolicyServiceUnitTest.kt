@@ -44,8 +44,9 @@ class DynamicPolicyServiceUnitTest {
     private var domains = listOf("media.example")
     private var ueAddress: String? = "10.0.0.2"
     private var resolved = listOf("192.0.2.1")
-    // what the Media Player reports when it is interrogated, and how often it was
-    private var capabilities = emptySet<String>()
+    // what the Media Player reports when it is interrogated, and how often it was; qosBinding prefers QoS monitoring, which a Media Player without
+    // CAPABILITY_QOS cannot be given (TS 26.512 V19.3.0 clause 4.7.3), so the player of the tests can consume the results unless a test says otherwise
+    private var capabilities = setOf(MediaPlayerCapabilities.CAPABILITY_QOS)
     private var interrogations = 0
 
     private val endpoints = object : FlowEndpoints {
@@ -53,10 +54,13 @@ class DynamicPolicyServiceUnitTest {
         override fun resolve(domainName: String) = if (domainName == "media.example") resolved else emptyList()
     }
 
-    private fun service(flowsOfOtherSessions: () -> List<com.fivegmag.a5gmscommonlibrary.models.ApplicationFlowDescription> = { emptyList() }): DynamicPolicyService {
+    private fun service(
+        access: ServiceAccessInformation = sai,
+        flowsOfOtherSessions: () -> List<com.fivegmag.a5gmscommonlibrary.models.ApplicationFlowDescription> = { emptyList() }
+    ): DynamicPolicyService {
         val retrofit = Retrofit.Builder().baseUrl(af.baseUrl).addConverterFactory(GsonConverterFactory.create()).client(OkHttpClient()).build()
         val client = DynamicPolicyM5Client(retrofit.create(IDynamicPolicyApi::class.java), null)
-        return DynamicPolicyService("s1", { sai }, { client }, { endpoints }, { domains }, { now }, { events.add(it) }, playerCapabilities = { interrogations++; capabilities }, flowsOfOtherSessions = flowsOfOtherSessions)
+        return DynamicPolicyService("s1", { access }, { client }, { endpoints }, { domains }, { now }, { events.add(it) }, playerCapabilities = { interrogations++; capabilities }, flowsOfOtherSessions = flowsOfOtherSessions)
     }
 
     @After
@@ -183,7 +187,6 @@ class DynamicPolicyServiceUnitTest {
         assertTrue(bindings[0].asJsonObject.has("qosSpecification"))
         assertFalse(sent.has("l4SEnabled"))
         assertFalse(sent.toString().contains("l4SRequired"))
-        assertFalse(sent.toString().contains("qoSMonitoringRequired"))
     }
 
     @Test
@@ -498,7 +501,7 @@ class DynamicPolicyServiceUnitTest {
     // A flag that becomes true in a notification is signalled once
     @Test
     fun aFlagThatBecomesTrueInANotificationIsSignalledOnce() {
-        capabilities = setOf(MediaPlayerCapabilities.CAPABILITY_L4S)
+        capabilities = setOf(MediaPlayerCapabilities.CAPABILITY_L4S, MediaPlayerCapabilities.CAPABILITY_QOS)
         val s = activated()
         val update = notified(policyJson("pt-qos", l4s = true))
         s.onNotification(update, "NOTIFICATION_REASON_PROVISIONING_UPDATE")
@@ -573,7 +576,7 @@ class DynamicPolicyServiceUnitTest {
     // TS 26.512 V19.3.0 clause 4.7.3: l4SRequired only if the Media Player declares CAPABILITY_L4S (table 13.2.4-2) and the point prefers L4S
     @Test
     fun l4sRequiredIsSetForAPreferringPointAndAPlayerThatDeclaresTheCapability() {
-        capabilities = setOf(MediaPlayerCapabilities.CAPABILITY_L4S)
+        capabilities = setOf(MediaPlayerCapabilities.CAPABILITY_L4S, MediaPlayerCapabilities.CAPABILITY_QOS)
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos")))
         service().activate("sop-qos", null, null, "6 Mbps", "1 Mbps")
         assertTrue(sentSpecification().contains("\"l4SRequired\":true"))
@@ -607,7 +610,7 @@ class DynamicPolicyServiceUnitTest {
     // Without a qosSpecification there is nowhere to put the flag (clause 5.3.3.2 item 4: the bit rates of the specification are mandatory)
     @Test
     fun l4sRequiredIsNotSentWithoutAQosSpecification() {
-        capabilities = setOf(MediaPlayerCapabilities.CAPABILITY_L4S)
+        capabilities = setOf(MediaPlayerCapabilities.CAPABILITY_L4S, MediaPlayerCapabilities.CAPABILITY_QOS)
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos", withQos = false)))
         service().activate("sop-qos", null, null, null, null)
         assertFalse(af.requests.last { it.method == "POST" }.body.contains("l4SRequired"))
@@ -640,7 +643,7 @@ class DynamicPolicyServiceUnitTest {
     // The Network Assistance Session requests the QoS of the policy in force, without the requirements of the Dynamic Policy request
     @Test
     fun theQosOfANetworkAssistanceSessionCarriesNoL4sRequirement() {
-        capabilities = setOf(MediaPlayerCapabilities.CAPABILITY_L4S)
+        capabilities = setOf(MediaPlayerCapabilities.CAPABILITY_L4S, MediaPlayerCapabilities.CAPABILITY_QOS)
         // the Media AF returns the representation with the requirement in it
         val echoed = policyJson("pt-qos").replace("\"uplinkBitRates\"", "\"l4SRequired\":true,\"qoSMonitoringRequired\":true,\"uplinkBitRates\"")
         af.answer("POST", base, MediaAfDouble.Response(201, echoed))
@@ -661,25 +664,62 @@ class DynamicPolicyServiceUnitTest {
         assertFalse(sentSpecification().contains("l4SRequired"))
     }
 
+    // Case 5926f4ddc5dd, TS 26.512 V19.3.0 clause 4.7.3: the Media Session Handler "shall select a Policy Template that indicates the preference for
+    // QoS monitoring functionality only if the Media Player has this capability": for a Media Player that cannot consume the results the Service
+    // Operation Point is not valid for the media delivery session and nothing is sent to the Media AF
     @Test
-    fun qosMonitoringRequiredIsNotSetForAPlayerWithoutTheCapability() {
+    fun case5926f4ddc5dd_aPolicyTemplateThatPrefersQosMonitoringIsNotSelectedForAPlayerWithoutTheCapability() {
         capabilities = setOf(MediaPlayerCapabilities.CAPABILITY_L4S)
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos")))
-        service().activate("sop-qos", null, null, "6 Mbps", "1 Mbps")
-        assertTrue(sentSpecification().contains("l4SRequired"))
-        assertFalse(sentSpecification().contains("qoSMonitoringRequired"))
+        val s = service()
+        assertNull(s.activate("sop-qos", null, null, "6 Mbps", "1 Mbps"))
+        assertTrue(af.requests.isEmpty())
+        assertEquals(listOf(SessionHandlerEvents.Error.ERROR_INVALID_SERVICE_OPERATION_POINT), names())
+        assertEquals("sop-qos", events[0].payload[Keys.SERVICE_OPERATION_POINT_REFERENCE])
+        assertNull(s.status())
     }
 
-    // the Media AF enabled monitoring although it was not required: a Media Player that cannot consume the results is not sent them
+    @Test
+    fun case5926f4ddc5dd_aPolicyTemplateThatPrefersQosMonitoringIsSelectedForAPlayerWithTheCapability() {
+        capabilities = setOf(MediaPlayerCapabilities.CAPABILITY_QOS)
+        af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos", qosMonitoring = true)))
+        assertNotNull(service().activate("sop-qos", null, null, "6 Mbps", "1 Mbps"))
+        assertEquals("pt-qos", JsonParser().parse(af.requests.single().body).asJsonObject["policyTemplateId"].asString)
+    }
+
+    // the change of the Service Operation Point at M11 selects a Policy Template in the same way
+    @Test
+    fun case5926f4ddc5dd_aChangeToAPointThatPrefersQosMonitoringIsNotFollowedByAPlayerWithoutTheCapability() {
+        capabilities = setOf(MediaPlayerCapabilities.CAPABILITY_L4S)
+        af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos")))
+        assertNull(service().onOperationPointChanged("sop-qos", "6 Mbps", "1 Mbps"))
+        assertTrue(af.requests.isEmpty())
+        assertEquals(listOf(SessionHandlerEvents.Error.ERROR_INVALID_SERVICE_OPERATION_POINT), names())
+    }
+
+    // a point that does not prefer QoS monitoring needs no capability
+    @Test
+    fun case5926f4ddc5dd_aPolicyTemplateThatDoesNotPreferQosMonitoringNeedsNoCapability() {
+        capabilities = emptySet()
+        af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-bdt", withWindow = true, withQos = false)))
+        assertNotNull(service().activate("sop-bdt", 1000L))
+    }
+
+    // the Media AF enabled monitoring although the point does not prefer it: a Media Player that cannot consume the results is not sent them
     @Test
     fun theQosMonitoringEventsGoOnlyToAPlayerWithCapabilityQos() {
-        af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos", qosMonitoring = true)))
-        val s = service()
-        val result = s.activate("sop-qos", null, null, "6 Mbps", "1 Mbps")!!
+        capabilities = emptySet()
+        val saiPlain = ServiceAccessInformation(
+            "ps1", null, null, null, null,
+            dynamicPolicyInvocationConfiguration = DynamicPolicyInvocationConfiguration(arrayListOf(af.baseUrl), arrayListOf(PolicyTemplateBinding("sop-plain", "pt-plain")), arrayListOf("5_TUPLE"))
+        )
+        af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-plain", qosMonitoring = true)))
+        val s = service(access = saiPlain)
+        val result = s.activate("sop-plain", null, null, "6 Mbps", "1 Mbps")!!
         assertTrue(result.qoSMonitoringEnabled)
         assertEquals(listOf(SessionHandlerEvents.DynamicPolicy.POLICY_ACTIVATED), names())
         events.clear()
-        val withResults = notified(policyJson("pt-qos", qosMonitoring = true).replace("\"qosEnforcement\"", "\"qoSMonitoringResults\":{\"dlDelays\":[7]},\"qosEnforcement\""))
+        val withResults = notified(policyJson("pt-plain", qosMonitoring = true).replace("\"qosEnforcement\"", "\"qoSMonitoringResults\":{\"dlDelays\":[7]},\"qosEnforcement\""))
         s.onNotification(withResults, DynamicPolicyService.REASON_QOS_MONITORING_RESULTS)
         assertTrue(events.isEmpty())
         // the status still holds the results (table 11.3.2-1)
@@ -737,7 +777,7 @@ class DynamicPolicyServiceUnitTest {
         )
         val retrofit = Retrofit.Builder().baseUrl(af.baseUrl).addConverterFactory(GsonConverterFactory.create()).client(OkHttpClient()).build()
         val client = DynamicPolicyM5Client(retrofit.create(IDynamicPolicyApi::class.java), null)
-        val s = DynamicPolicyService("s1", { saiBoth }, { client }, { endpoints }, { domains }, { now }, { events.add(it) })
+        val s = DynamicPolicyService("s1", { saiBoth }, { client }, { endpoints }, { domains }, { now }, { events.add(it) }, playerCapabilities = { capabilities })
         s.onOperationPointChanged("sop-qos", "6 Mbps", "1 Mbps")
         s.onOperationPointChanged("sop-other", "2 Mbps", "1 Mbps")
         assertEquals(listOf("POST", "PUT"), af.requests.map { it.method })
