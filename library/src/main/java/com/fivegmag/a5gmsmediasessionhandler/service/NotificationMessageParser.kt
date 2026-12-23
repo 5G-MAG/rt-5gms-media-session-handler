@@ -39,10 +39,11 @@ object NotificationMessageParser {
         }
     }
 
-    /** The notification channel URL as the MQTT client takes it: mqtt:// is tcp:// and mqtts:// is ssl:// */
-    fun brokerUri(notificationUrl: String): String = when {
-        notificationUrl.startsWith("mqtts://") -> "ssl://" + notificationUrl.removePrefix("mqtts://")
-        notificationUrl.startsWith("mqtt://") -> "tcp://" + notificationUrl.removePrefix("mqtt://")
-        else -> notificationUrl
-    }
+    /** The notification channel is MQTT over TLS (clause 10.2.1): mqtts:// and the ssl:// and wss:// that the MQTT client takes name a TLS transport */
+    fun isTlsUrl(notificationUrl: String): Boolean =
+        notificationUrl.startsWith("mqtts://") || notificationUrl.startsWith("ssl://") || notificationUrl.startsWith("wss://")
+
+    /** The notification channel URL as the MQTT client takes it: mqtts:// is ssl:// */
+    fun brokerUri(notificationUrl: String): String =
+        if (notificationUrl.startsWith("mqtts://")) "ssl://" + notificationUrl.removePrefix("mqtts://") else notificationUrl
 }

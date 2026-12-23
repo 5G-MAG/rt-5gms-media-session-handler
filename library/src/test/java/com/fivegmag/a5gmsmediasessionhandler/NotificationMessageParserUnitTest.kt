@@ -3,7 +3,9 @@ package com.fivegmag.a5gmsmediasessionhandler
 import com.fivegmag.a5gmsmediasessionhandler.service.NotificationMessageParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NotificationMessageParserUnitTest {
@@ -28,8 +30,22 @@ class NotificationMessageParserUnitTest {
 
     @Test
     fun brokerUrlIsGivenToTheClientWithItsScheme() {
-        assertEquals("tcp://broker.example:1883", NotificationMessageParser.brokerUri("mqtt://broker.example:1883"))
         assertEquals("ssl://broker.example", NotificationMessageParser.brokerUri("mqtts://broker.example"))
+        assertEquals("ssl://broker.example:8883", NotificationMessageParser.brokerUri("ssl://broker.example:8883"))
+    }
+
+    // Clause 10.2.1: MQTT is used over TLS, so only a TLS URL names the notification channel
+    @Test
+    fun case4aa765098f33_onlyATlsUrlIsAChannelUrl() {
+        assertTrue(NotificationMessageParser.isTlsUrl("mqtts://broker.example"))
+        assertTrue(NotificationMessageParser.isTlsUrl("mqtts://broker.example:8883"))
+        assertTrue(NotificationMessageParser.isTlsUrl("ssl://broker.example:8883"))
+        assertTrue(NotificationMessageParser.isTlsUrl("wss://broker.example/mqtt"))
+        assertFalse(NotificationMessageParser.isTlsUrl("mqtt://broker.example:1883"))
+        assertFalse(NotificationMessageParser.isTlsUrl("tcp://broker.example:1883"))
+        assertFalse(NotificationMessageParser.isTlsUrl("ws://broker.example/mqtt"))
+        assertFalse(NotificationMessageParser.isTlsUrl("https://broker.example"))
+        assertFalse(NotificationMessageParser.isTlsUrl(""))
     }
 
     // Table 10.2.3-1: a Dynamic Policy Instance notification as the Media AF publishes it

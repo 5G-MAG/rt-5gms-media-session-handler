@@ -58,6 +58,9 @@ class NotificationChannelController(
         return options
     }
 
+    /** Whether a connection to the notification channel was made for the client */
+    internal fun hasChannel(clientId: Int): Boolean = clients.containsKey(clientId)
+
     /** The sub-topics of the resources that this client created at M5 and that it is subscribed to */
     internal fun subTopicsOf(clientId: Int): Set<String> = subTopics[clientId]?.toSet().orEmpty()
 
@@ -70,6 +73,10 @@ class NotificationChannelController(
         disconnect(clientId)
         if (kept.isNotEmpty()) subTopics.getOrPut(clientId) { java.util.concurrent.ConcurrentHashMap.newKeySet() }.addAll(kept)
         externalServiceIds[clientId] = externalServiceId
+        if (!NotificationMessageParser.isTlsUrl(notificationUrl)) {
+            Log.w(TAG, "The notification channel [$notificationUrl] is not used: MQTT is used over TLS (clause 10.2.1)")
+            return
+        }
         try {
             val client = MqttAsyncClient(NotificationMessageParser.brokerUri(notificationUrl), "5gms-msh-" + System.nanoTime(), MemoryPersistence())
             client.setCallback(object : MqttCallback {

@@ -2,6 +2,7 @@ package com.fivegmag.a5gmsmediasessionhandler
 
 import com.fivegmag.a5gmsmediasessionhandler.controller.NotificationChannelController
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,12 +39,26 @@ class NotificationChannelCredentialsUnitTest {
     @Test
     fun theSubTopicsAreKeptWhenAnotherChannelReplacesTheOneInUse() {
         val controller = controller()
-        controller.connect(1, "mqtt://127.0.0.1:1", "svc")
+        controller.connect(1, "mqtts://127.0.0.1:1", "svc")
         controller.subscribe(1, "d1")
-        controller.connect(1, "mqtt://127.0.0.1:1", "svc", keepSubTopics = true)
+        controller.connect(1, "mqtts://127.0.0.1:1", "svc", keepSubTopics = true)
         assertEquals(setOf("svc/d1"), controller.subTopicsOf(1))
-        controller.connect(1, "mqtt://127.0.0.1:1", "svc")
+        controller.connect(1, "mqtts://127.0.0.1:1", "svc")
         assertTrue(controller.subTopicsOf(1).isEmpty())
         controller.reset()
+    }
+
+    // Clause 10.2.1: MQTT is used over TLS; a notification URL without TLS is not connected to
+    @Test
+    fun case4aa765098f33_aNotificationUrlWithoutTlsIsNotConnectedTo() {
+        val controller = controller()
+        controller.connect(1, "mqtt://127.0.0.1:1", "svc")
+        assertFalse(controller.hasChannel(1))
+        controller.connect(2, "tcp://127.0.0.1:1", "svc")
+        assertFalse(controller.hasChannel(2))
+        controller.connect(3, "mqtts://127.0.0.1:1", "svc")
+        assertTrue(controller.hasChannel(3))
+        controller.reset()
+        assertFalse(controller.hasChannel(3))
     }
 }
