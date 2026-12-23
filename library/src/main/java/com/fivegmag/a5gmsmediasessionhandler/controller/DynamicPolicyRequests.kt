@@ -137,10 +137,40 @@ object DynamicPolicyRequests {
         !binding.qoSMonitoringEnablementPreference || MediaPlayerCapabilities.CAPABILITY_QOS in playerCapabilities
 
     /**
+     * The ApplicationFlowBinding objects of one application flow (TS 26.510 V19.2.0 clause 5.3.3.2): one, or two when the binding indicates that
+     * expedited transfer indication marking is enabled. The two differ only in downlinkExpeditedTransferIndication, set to false in the first and
+     * to true in the second, and declare the same Service Data Flow template under the same componentReference. For the one with the indication
+     * the downlink and uplink bit rates are populated identically (clause 7.3.3.6); the specification does not say from which direction, and
+     * the downlink target is taken because the indication is a downlink one. The indication is a property of the qosSpecification, which cannot
+     * be built without a target bit rate (both directions are mandatory in clause 7.3.3.6), so a flow without a qosSpecification keeps its one
+     * binding.
+     */
+    private fun bindingsOfFlow(
+        binding: PolicyTemplateBinding,
+        flow: ApplicationFlowDescription,
+        componentReference: String,
+        qosSpecification: ClientPolicySpecification?
+    ): List<ApplicationFlowBinding> {
+        if (qosSpecification == null || !binding.downlinkExpeditedTransferIndicationMarkingRequired) {
+            return listOf(ApplicationFlowBinding(componentReference, flow, qosSpecification))
+        }
+        val notExpedited = qosSpecification.copy(downlinkExpeditedTransferIndication = false)
+        val expedited = qosSpecification.copy(
+            uplinkBitRates = qosSpecification.downlinkBitRates,
+            downlinkExpeditedTransferIndication = true
+        )
+        return listOf(
+            ApplicationFlowBinding(componentReference, flow, notExpedited),
+            ApplicationFlowBinding(componentReference, flow, expedited)
+        )
+    }
+
+    /**
      * The Dynamic Policy Instance of clause 5.3.3.2: the media delivery session, the Policy Template of the Service Operation Point, one
      * binding per application flow (the componentReference is mandatory; the Service Access Information does not name the components of a
-     * Policy Template, so the externalReference stands in when the caller gives none) and, for a Background Data Transfer window, the
-     * bdtSpecification with the estimated volume. The properties that the Media AF owns are left out.
+     * Policy Template, so the externalReference stands in when the caller gives none; two for a flow when the binding enables expedited transfer
+     * indication marking, see [bindingsOfFlow]) and, for a Background Data Transfer window, the bdtSpecification with the estimated volume.
+     * The properties that the Media AF owns are left out.
      */
     fun dynamicPolicy(
         mediaDeliverySessionId: String,
@@ -154,8 +184,8 @@ object DynamicPolicyRequests {
     ): DynamicPolicy = DynamicPolicy(
         sessionId = mediaDeliverySessionId,
         policyTemplateId = binding.policyTemplateId,
-        applicationFlowBindings = ArrayList(flows.map {
-            ApplicationFlowBinding(componentReference ?: binding.externalReference, it, qosSpecification)
+        applicationFlowBindings = ArrayList(flows.flatMap {
+            bindingsOfFlow(binding, it, componentReference ?: binding.externalReference, qosSpecification)
         }),
         bdtSpecification = window?.let {
             ClientBdtSpecification(arrayListOf(it), estimatedTransferVolume?.let { v -> UsageThreshold(totalVolume = v) })

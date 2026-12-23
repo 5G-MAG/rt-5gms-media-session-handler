@@ -89,6 +89,52 @@ class DynamicPolicyRequestsUnitTest {
         assertNull(policy.l4SEnabled)
     }
 
+    // Case 6cc11479b559, TS 26.510 V19.2.0 clause 5.3.3.2: when the binding indicates that expedited transfer indication marking is enabled the
+    // invoker populates two ApplicationFlowBinding objects, one with downlinkExpeditedTransferIndication true and the other false, with the same
+    // flow description; with the indication true the downlink and uplink bit rates are identical
+    @Test
+    fun case6cc11479b559_aBindingWithExpeditedTransferIndicationMarkingGetsTwoApplicationFlowBindingsForAFlow() {
+        val expedited = PolicyTemplateBinding("sop-exp", "pt-exp", downlinkExpeditedTransferIndicationMarkingRequired = true)
+        val flows = DynamicPolicyRequests.flowDescriptions("10.0.0.2", listOf("192.0.2.1"))
+        val policy = DynamicPolicyRequests.dynamicPolicy("s1", expedited, flows, "video", DynamicPolicyRequests.qosSpecification("6 Mbps", "1 Mbps"), null, null)
+        assertEquals(2, policy.applicationFlowBindings.size)
+        val withIndication = policy.applicationFlowBindings.single { it.qosSpecification!!.downlinkExpeditedTransferIndication == true }
+        val without = policy.applicationFlowBindings.single { it.qosSpecification!!.downlinkExpeditedTransferIndication == false }
+        assertEquals(withIndication.applicationFlowDescription, without.applicationFlowDescription)
+        assertEquals("video", withIndication.componentReference)
+        assertEquals("video", without.componentReference)
+        assertEquals(withIndication.qosSpecification!!.downlinkBitRates, withIndication.qosSpecification!!.uplinkBitRates)
+        assertEquals("6 Mbps", without.qosSpecification!!.downlinkBitRates.maximumRequestedBitRate)
+        assertEquals("1 Mbps", without.qosSpecification!!.uplinkBitRates.maximumRequestedBitRate)
+    }
+
+    @Test
+    fun case6cc11479b559_everyFlowOfABindingWithExpeditedTransferIndicationMarkingGetsItsPair() {
+        val expedited = PolicyTemplateBinding("sop-exp", "pt-exp", downlinkExpeditedTransferIndicationMarkingRequired = true)
+        val flows = DynamicPolicyRequests.flowDescriptions("10.0.0.2", listOf("192.0.2.1", "192.0.2.2"))
+        val policy = DynamicPolicyRequests.dynamicPolicy("s1", expedited, flows, null, DynamicPolicyRequests.qosSpecification("6 Mbps", "1 Mbps"), null, null)
+        assertEquals(4, policy.applicationFlowBindings.size)
+        assertEquals(flows.toSet(), policy.applicationFlowBindings.map { it.applicationFlowDescription }.toSet())
+        assertEquals(2, policy.applicationFlowBindings.count { it.qosSpecification!!.downlinkExpeditedTransferIndication == true })
+    }
+
+    @Test
+    fun case6cc11479b559_aBindingWithoutTheMarkingGetsOneApplicationFlowBindingForAFlowWithoutTheIndication() {
+        val plain = PolicyTemplateBinding("sop-plain", "pt-plain")
+        val flows = DynamicPolicyRequests.flowDescriptions("10.0.0.2", listOf("192.0.2.1"))
+        val policy = DynamicPolicyRequests.dynamicPolicy("s1", plain, flows, null, DynamicPolicyRequests.qosSpecification("6 Mbps", "1 Mbps"), null, null)
+        assertEquals(1, policy.applicationFlowBindings.size)
+        assertNull(policy.applicationFlowBindings[0].qosSpecification!!.downlinkExpeditedTransferIndication)
+    }
+
+    // the indication lives in the qosSpecification: without target bit rates there is none and the flow keeps its one binding
+    @Test
+    fun case6cc11479b559_withoutAQosSpecificationThereIsNoIndicationToPair() {
+        val expedited = PolicyTemplateBinding("sop-exp", "pt-exp", downlinkExpeditedTransferIndicationMarkingRequired = true)
+        val flows = DynamicPolicyRequests.flowDescriptions("10.0.0.2", listOf("192.0.2.1"))
+        assertEquals(1, DynamicPolicyRequests.dynamicPolicy("s1", expedited, flows, null, null, null, null).applicationFlowBindings.size)
+    }
+
     @Test
     fun aComponentReferenceAndAQosSpecificationAreCarriedToEveryBinding() {
         val flows = DynamicPolicyRequests.flowDescriptions("10.0.0.2", listOf("192.0.2.1"))

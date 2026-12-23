@@ -664,6 +664,29 @@ class DynamicPolicyServiceUnitTest {
         assertFalse(sentSpecification().contains("l4SRequired"))
     }
 
+    // Case 6cc11479b559, TS 26.510 V19.2.0 clause 5.3.3.2: what is sent for a point whose binding enables expedited transfer indication marking
+    @Test
+    fun case6cc11479b559_theRequestOfAPointWithExpeditedTransferIndicationMarkingCarriesThePairOfBindings() {
+        val saiExpedited = ServiceAccessInformation(
+            "ps1", null, null, null, null,
+            dynamicPolicyInvocationConfiguration = DynamicPolicyInvocationConfiguration(
+                arrayListOf(af.baseUrl),
+                arrayListOf(PolicyTemplateBinding("sop-exp", "pt-exp", downlinkExpeditedTransferIndicationMarkingRequired = true)),
+                arrayListOf("5_TUPLE")
+            )
+        )
+        af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-exp")))
+        val s = service(access = saiExpedited)
+        assertNotNull(s.activate("sop-exp", null, "video", "6 Mbps", "1 Mbps"))
+        val bindings = JsonParser().parse(af.requests.single().body).asJsonObject["applicationFlowBindings"].asJsonArray
+        assertEquals(2, bindings.size())
+        val indications = bindings.map { it.asJsonObject["qosSpecification"].asJsonObject["downlinkExpeditedTransferIndication"].asBoolean }
+        assertEquals(setOf(true, false), indications.toSet())
+        assertEquals(1, bindings.map { it.asJsonObject["applicationFlowDescription"] }.toSet().size)
+        // the Network Assistance Session asks for the QoS of the policy, not for an indication of the pair
+        assertNull(s.activeRequestedQoS!!.downlinkExpeditedTransferIndication)
+    }
+
     // Case 5926f4ddc5dd, TS 26.512 V19.3.0 clause 4.7.3: the Media Session Handler "shall select a Policy Template that indicates the preference for
     // QoS monitoring functionality only if the Media Player has this capability": for a Media Player that cannot consume the results the Service
     // Operation Point is not valid for the media delivery session and nothing is sent to the Media AF

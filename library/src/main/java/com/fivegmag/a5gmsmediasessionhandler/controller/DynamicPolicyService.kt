@@ -111,7 +111,7 @@ class DynamicPolicyService(
 
     /** The QoS that the client asked for in the dynamic QoS policy in force, which a Network Assistance Session requests as its initial QoS (TS 26.510 V19.2.0 clause 11.4.1.1); null when none was asked for */
     val activeRequestedQoS: ClientPolicySpecification? @Synchronized get() = policy?.applicationFlowBindings?.firstOrNull { it.qosSpecification != null }?.qosSpecification
-        ?.copy(l4SRequired = null, qoSMonitoringRequired = null) // the requirements are those of the Dynamic Policy request (clause 5.3.3.2), not of a Network Assistance Session
+        ?.copy(l4SRequired = null, qoSMonitoringRequired = null, downlinkExpeditedTransferIndication = null) // the requirements and the indication are those of the Dynamic Policy request (clause 5.3.3.2), not of a Network Assistance Session
 
     private fun fail(reason: String): Nothing? {
         lastFailure = reason
