@@ -64,18 +64,23 @@ class QoeMetricsReportingController(
         return LocationFilter.isLocated(configuration.locationFilter, currentCell?.invoke(), position, civic)
     }
 
-    /** How often, in milliseconds, the Media Session Handler checks whether the UE is inside the locationFilter of a CMCD configuration */
+    /**
+     * How often, in milliseconds, the Media Session Handler checks whether the UE is inside the locationFilter of a configuration (the name is
+     * that of the property in the configuration file of the Media Session Handler; the check holds for every scheme)
+     */
     var cmcdLocationCheckMs = 5000L
     private val cmcdLocationTimers = java.util.concurrent.ConcurrentHashMap<Int, Timer>()
 
     /**
-     * CMCD keys are added to the requests by the Media Stream Handler, so the locationFilter of a CMCD configuration (TS 26.510 V19.2.0 table
-     * 8.7.3.1-1) is checked here and the Media Stream Handler is told whenever the answer changes, and once at the start.
+     * The Media Stream Handler collects the metrics (CMCD keys, QM10 and VR metrics), so the locationFilter of a configuration is checked here and the
+     * Media Stream Handler is told whenever the answer changes, and once at the start (TS 26.510 V19.2.0 clause 8.11.3.1: "When present a Media
+     * Client shall collect the metrics only when it is located in these locations and shall report them according to the other properties of the
+     * enclosing resource."). The message keeps the name of the CMCD case, for which it was made.
      */
     fun startCmcdLocationUpdates(clientId: Int, serviceAccessInformation: ServiceAccessInformation?, mediaEntryPointUrl: String?) {
         stopCmcdLocationUpdates(clientId)
         val configurations = serviceAccessInformation?.clientMetricsReportingConfigurations?.filter {
-            CmcdSchemes.KEYS.containsKey(it.scheme) && !it.locationFilter.isNullOrEmpty() && appliesTo(clientId, it, mediaEntryPointUrl)
+            !it.locationFilter.isNullOrEmpty() && appliesTo(clientId, it, mediaEntryPointUrl)
         }
         if (configurations.isNullOrEmpty()) return
         val last = HashMap<String, Boolean>()
@@ -87,7 +92,7 @@ class QoeMetricsReportingController(
                     val located = located(configuration)
                     if (last[configuration.metricsReportingConfigurationId] == located) continue
                     last[configuration.metricsReportingConfigurationId] = located
-                    Log.d(TAG, "The UE is ${if (located) "inside" else "outside"} the locationFilter of CMCD configuration [${configuration.metricsReportingConfigurationId}], cell ${currentCell?.invoke()}")
+                    Log.d(TAG, "The UE is ${if (located) "inside" else "outside"} the locationFilter of configuration [${configuration.metricsReportingConfigurationId}], cell ${currentCell?.invoke()}")
                     val bundle = Bundle()
                     bundle.putString(SessionHandlerBundleKeys.METRICS_REPORTING_CONFIGURATION_ID, configuration.metricsReportingConfigurationId)
                     bundle.putBoolean(SessionHandlerBundleKeys.LOCATED, located)
@@ -692,8 +697,23 @@ class QoeMetricsReportingController(
             cmcdConfigurationsOf(serviceAccessInformationUpdatedEvent.updatedServiceAccessInformation)
         ) {
             updateCmcdConfigurations(clientId, serviceAccessInformationUpdatedEvent.updatedServiceAccessInformation)
+        } else if (locationFiltersOf(serviceAccessInformationUpdatedEvent.previousServiceAccessInformation) !=
+            locationFiltersOf(serviceAccessInformationUpdatedEvent.updatedServiceAccessInformation)
+        ) {
+            // a locationFilter of another scheme changed: the check of the position starts again for the configurations in force
+            startCmcdLocationUpdates(
+                clientId,
+                serviceAccessInformationUpdatedEvent.updatedServiceAccessInformation,
+                clientsSessionData[clientId]?.generalStatus?.mediaEntryPointUrl
+            )
         }
     }
+
+    private fun locationFiltersOf(serviceAccessInformation: ServiceAccessInformation?) =
+        serviceAccessInformation?.clientMetricsReportingConfigurations
+            ?.filter { !it.locationFilter.isNullOrEmpty() }
+            ?.map { Pair(it.metricsReportingConfigurationId, it.locationFilter) }
+            .orEmpty()
 
     private fun cmcdConfigurationsOf(serviceAccessInformation: ServiceAccessInformation?): List<ClientMetricsReportingConfiguration> =
         serviceAccessInformation?.clientMetricsReportingConfigurations?.filter { isCmcd(it) }.orEmpty()

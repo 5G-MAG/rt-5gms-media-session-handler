@@ -2,10 +2,12 @@ package com.fivegmag.a5gmsmediasessionhandler
 
 import android.os.Messenger
 import com.fivegmag.a5gmscommonlibrary.helpers.CmcdSchemes
+import com.fivegmag.a5gmscommonlibrary.helpers.MetricReportingSchemes
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerMessageTypes
 import com.fivegmag.a5gmscommonlibrary.models.ServiceAccessInformation
 import com.fivegmag.a5gmsmediasessionhandler.controller.QoeMetricsReportingController
 import com.fivegmag.a5gmsmediasessionhandler.controller.UeCell
+import com.fivegmag.a5gmsmediasessionhandler.eventbus.ServiceAccessInformationUpdatedEvent
 import com.fivegmag.a5gmsmediasessionhandler.models.ClientSessionData
 import com.fivegmag.a5gmsmediasessionhandler.service.OutgoingMessageHandler
 import com.google.gson.Gson
@@ -63,10 +65,35 @@ class CmcdLocationUpdatesUnitTest {
     }
 
     @Test
-    fun aConfigurationWithoutLocationFilterOrNotCmcdSendsNothing() {
+    fun aConfigurationWithoutLocationFilterSendsNothing() {
         qoe.startCmcdLocationUpdates(1, sai(CmcdSchemes.OBJECT, false), null)
-        qoe.startCmcdLocationUpdates(1, sai("urn:3GPP:ns:PSS:DASH:QM10", true), null)
+        qoe.startCmcdLocationUpdates(1, sai(MetricReportingSchemes.THREE_GPP_DASH_METRIC_REPORTING, false), null)
         Thread.sleep(300)
         updates(0)
+    }
+
+    // The Media Stream Handler collects the metrics of the schemes QM10 and VR itself; it is told whether the UE is inside the locationFilter, as for
+    // CMCD (TS 26.510 V19.2.0 clause 8.11.3.1: "When present a Media Client shall collect the metrics only when it is located in these locations";
+    // cases 83eef1cc6f6a and 7bad0d1abb82)
+    @Test
+    fun case_83eef1cc6f6a_7bad0d1abb82_aQm10ConfigurationWithALocationFilterIsReportedToo() {
+        qoe.startCmcdLocationUpdates(1, sai(MetricReportingSchemes.THREE_GPP_DASH_METRIC_REPORTING, true), null)
+        updates(1)
+    }
+
+    @Test
+    fun case_83eef1cc6f6a_7bad0d1abb82_aVrConfigurationWithALocationFilterIsReportedToo() {
+        qoe.startCmcdLocationUpdates(1, sai(MetricReportingSchemes.THREE_GPP_VR_METRIC_REPORTING, true), null)
+        updates(1)
+    }
+
+    // clause 5.3.5.1: a configuration that changes during the session, here a locationFilter added to a QM10 configuration
+    @Test
+    fun case_83eef1cc6f6a_7bad0d1abb82_aLocationFilterAddedDuringTheSessionIsCheckedFromThen() {
+        val before = sai(MetricReportingSchemes.THREE_GPP_DASH_METRIC_REPORTING, false)
+        val after = sai(MetricReportingSchemes.THREE_GPP_DASH_METRIC_REPORTING, true)
+        sessions[1]!!.serviceAccessInformationSessionData.serviceAccessInformation = after
+        qoe.handleServiceAccessInformationChanges(ServiceAccessInformationUpdatedEvent(1, before, after))
+        updates(1)
     }
 }
