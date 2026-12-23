@@ -3,6 +3,7 @@ package com.fivegmag.a5gmsmediasessionhandler.controller
 import com.fivegmag.a5gmscommonlibrary.helpers.RecommendationSources
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerBundleKeys as Keys
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerEvents
+import com.fivegmag.a5gmscommonlibrary.models.ApplicationFlowDescription
 import com.fivegmag.a5gmscommonlibrary.models.ClientPolicySpecification
 import com.fivegmag.a5gmscommonlibrary.models.NetworkAssistanceSession
 import com.fivegmag.a5gmscommonlibrary.models.ServiceAccessInformation
@@ -34,7 +35,9 @@ class NetworkAssistanceService(
     private val activePolicyTemplateId: () -> String?,
     private val activeRequestedQoS: () -> ClientPolicySpecification?,
     private val emit: (ClientEvent) -> Unit,
-    private val location: () -> TypedLocation? = { null }
+    private val location: () -> TypedLocation? = { null },
+    /** The flows that the Network Assistance Sessions of the other media delivery sessions of this Media Session Handler cite (clause 5.3.4.2) */
+    private val flowsOfOtherSessions: () -> List<ApplicationFlowDescription> = { emptyList() }
 ) {
     var lastFailure: String? = null
         private set
@@ -44,6 +47,10 @@ class NetworkAssistanceService(
     var unsubscribeTopic: (String) -> Unit = {}
 
     private var session: NetworkAssistanceSession? = null
+
+    /** The flow that the Network Assistance Session of this media delivery session cites; read by the other media delivery sessions, so it does not take the lock of this one */
+    @Volatile var flowInForce: ApplicationFlowDescription? = null
+        private set
     private var lastComponent: String? = null
     private var client: NetworkAssistanceM5Client? = null
     // the strong entity tag of the session that the Media AF last gave (response or notification), supplied as If-Match on update and delete (clause 7.1.4.4)
@@ -67,6 +74,11 @@ class NetworkAssistanceService(
         val ue = flowEndpoints.ueIpv4Address() ?: return fail("the UE has no IPv4 address")
         val flow = domainNames().flatMap { flowEndpoints.resolve(it) }.let { DynamicPolicyRequests.flowDescriptions(ue, it) }.firstOrNull()
             ?: return fail("the Media AS domain name(s) of the media delivery session do not resolve to an IPv4 address")
+        // clause 5.3.4.2: "A Media Session Handler shall not attempt to instantiate more than one Network Assistance Session at the same time that cites
+        // the same packet filter": the session of this media delivery session is replaced, that of another one is not touched
+        if (flowsOfOtherSessions().any { sameFlow(it, flow) }) {
+            return fail("another media delivery session of this Media Session Handler has a Network Assistance Session for the same application flow")
+        }
         val request = DynamicPolicyRequests.networkAssistanceSession(
             mediaDeliverySessionId, flow, template, componentReference, requested, DynamicPolicyRequests.locationFor(sai, location)
         )
@@ -79,9 +91,13 @@ class NetworkAssistanceService(
         // 204 on a replacement: nothing changed
         if (result.resource != null) sessionTag = result.entityTag
         session = result.resource ?: held
+        flowInForce = flow
         if (held?.naSessionId == null) session?.naSessionId?.let(subscribeTopic)
         return session
     }
+
+    // the flows of this service are packet filters only (a domain name is never cited, see flowDescriptions)
+    private fun sameFlow(a: ApplicationFlowDescription, b: ApplicationFlowDescription): Boolean = a.packetFilter != null && a.packetFilter == b.packetFilter
 
     /**
      * The dynamic QoS policy in force has changed: a Network Assistance Session that exists is replaced so that it cites what is now in force
@@ -174,6 +190,7 @@ class NetworkAssistanceService(
         id?.let(unsubscribeTopic)
         session = null
         sessionTag = null
+        flowInForce = null
     }
 
     /**

@@ -61,7 +61,8 @@ class NetworkAssistanceController(
             { dynamicPolicyController.serviceOf(clientId, session.mediaDeliverySessionId)?.activePolicyTemplateId },
             { dynamicPolicyController.serviceOf(clientId, session.mediaDeliverySessionId)?.activeRequestedQoS },
             { event -> outgoingMessageHandler.sendNotification(event.name, event.payload.toBundle(), session.messenger) },
-            { ueLocation() }
+            { ueLocation() },
+            { clientsSessionData.toList().filter { it.first != clientId }.mapNotNull { it.second.networkAssistanceService?.flowInForce } }
         )
         dynamicPolicyController.serviceOf(clientId, session.mediaDeliverySessionId)?.onPolicyChanged = { scope.launch { created.policyChanged() } }
         created.subscribeTopic = { subscribeTopic(clientId, it) }
