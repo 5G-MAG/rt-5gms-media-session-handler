@@ -830,7 +830,21 @@ class QoeMetricsReportingController(
         return true
     }
 
+    /**
+     * TS 26.510 V19.2.0 clause 5.6.3: "When the media delivery session is finished the Media Session Handler shall destroy the metrics collection
+     * job." The job of a metrics reporting configuration is in the Media Stream Handler and is named by the identifier of the configuration.
+     */
+    private fun destroyMetricsCollectionJobs(clientId: Int) {
+        val session = clientsSessionData[clientId] ?: return
+        for (metricsReportingConfigurationId in session.qoeMetricsReportingSessionData.keys) {
+            val bundle = Bundle()
+            bundle.putString(SessionHandlerBundleKeys.METRICS_REPORTING_CONFIGURATION_ID, metricsReportingConfigurationId)
+            outgoingMessageHandler.sendMessage(SessionHandlerMessageTypes.DESTROY_METRICS_COLLECTION_JOB, bundle, session.messenger)
+        }
+    }
+
     override fun resetClientSession(clientId: Int) {
+        destroyMetricsCollectionJobs(clientId)
         stopReportingTimer(clientId)
         clientsSessionData[clientId]?.qoeMetricsReportingSessionData?.values?.forEach { it.pending.cancel() }
         clientsSessionData[clientId]?.qoeMetricsReportingSessionData?.clear()
