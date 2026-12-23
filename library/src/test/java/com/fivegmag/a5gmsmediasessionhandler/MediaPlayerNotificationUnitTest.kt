@@ -1,0 +1,103 @@
+package com.fivegmag.a5gmsmediasessionhandler
+
+import android.os.Bundle
+import android.os.Handler
+import android.os.Message
+import android.os.Messenger
+import com.fivegmag.a5gmscommonlibrary.helpers.MediaPlayerMessageTypes
+import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerBundleKeys
+import com.fivegmag.a5gmsmediasessionhandler.controller.MediaPlayerNotifications
+import com.fivegmag.a5gmsmediasessionhandler.controller.TransportConnectionInformation
+import com.fivegmag.a5gmsmediasessionhandler.models.ClientSessionData
+import com.fivegmag.a5gmsmediasessionhandler.service.IncomingMessageHandler
+import com.fivegmag.a5gmsmediasessionhandler.service.OutgoingMessageHandler
+import io.mockk.every
+import io.mockk.mockk
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The notifications of the Media Player at reference point M11d (TS 26.512 V19.3.0 clause 13.2.5; clause 4.9.1A: the Media Player informs the Media
+ * Session Handler about changes to the status of the reference point M4d transport connections)
+ */
+class MediaPlayerNotificationUnitTest {
+    private fun bundle(
+        event: String?, session: String?, reason: String? = null, components: List<String>? = null, protocol: String? = null, paths: Int? = null
+    ): Bundle {
+        val bundle = mockk<Bundle>(relaxed = true)
+        every { bundle.getString(SessionHandlerBundleKeys.EVENT) } returns event
+        every { bundle.getString(SessionHandlerBundleKeys.MEDIA_DELIVERY_SESSION_IDENTIFIER) } returns session
+        every { bundle.getString(SessionHandlerBundleKeys.ERROR_REASON) } returns reason
+        every { bundle.containsKey(SessionHandlerBundleKeys.COMPONENT_IDS) } returns (components != null)
+        every { bundle.getStringArrayList(SessionHandlerBundleKeys.COMPONENT_IDS) } returns components?.let { ArrayList(it) }
+        every { bundle.containsKey(SessionHandlerBundleKeys.TRANSPORT_PROTOCOL) } returns (protocol != null)
+        every { bundle.getString(SessionHandlerBundleKeys.TRANSPORT_PROTOCOL) } returns protocol
+        every { bundle.containsKey(SessionHandlerBundleKeys.NUMBER_OF_ACTIVE_PATHS) } returns (paths != null)
+        every { bundle.getInt(SessionHandlerBundleKeys.NUMBER_OF_ACTIVE_PATHS) } returns (paths ?: 0)
+        return bundle
+    }
+
+    // Table 13.2.6-3: componentIds, transportProtocol and numberOfActivePaths of the status of the transport connection that changed
+    @Test
+    fun case_90dd7e47ac56_aTransportConnectionNotificationIsRead() {
+        val notification = MediaPlayerNotifications.parse(
+            bundle("TRANSPORT_CONNECTION_STATUS_CHANGED", "sid-1", components = listOf("v1", "a1"), protocol = "TRANSPORT_PROTOCOL_TCP", paths = 1)
+        )!!
+        assertEquals("TRANSPORT_CONNECTION_STATUS_CHANGED", notification.event)
+        assertEquals("sid-1", notification.mediaDeliverySessionId)
+        assertNull(notification.errorReason)
+        assertEquals(TransportConnectionInformation(listOf("v1", "a1"), "TRANSPORT_PROTOCOL_TCP", 1), notification.transportConnection)
+    }
+
+    @Test
+    fun case_90dd7e47ac56_aNotificationWithAnErrorReasonAndNoTransportConnectionIsRead() {
+        val notification = MediaPlayerNotifications.parse(bundle("DOWNLOAD_ERROR", "sid-1", reason = "ERROR_DOWNLOAD_DEADLINE_MISSED"))!!
+        assertEquals("ERROR_DOWNLOAD_DEADLINE_MISSED", notification.errorReason)
+        assertNull(notification.transportConnection)
+    }
+
+    @Test
+    fun case_90dd7e47ac56_aMessageThatNamesNoEventIsNoNotification() {
+        assertNull(MediaPlayerNotifications.parse(bundle(null, "sid-1")))
+    }
+
+    // The latest notification of each event is kept for the media delivery session that it is for
+    @Test
+    fun case_90dd7e47ac56_theLatestNotificationOfAnEventIsKeptForItsSession() {
+        val session = ClientSessionData(Messenger(null as Handler?), mediaDeliverySessionId = "sid-1")
+        val first = MediaPlayerNotifications.parse(bundle("TRANSPORT_CONNECTION_STATUS_CHANGED", "sid-1", components = listOf("v1"), protocol = "TRANSPORT_PROTOCOL_TCP", paths = 1))!!
+        val second = MediaPlayerNotifications.parse(bundle("TRANSPORT_CONNECTION_STATUS_CHANGED", "sid-1", components = listOf("v1", "a1"), protocol = "TRANSPORT_PROTOCOL_TCP", paths = 1))!!
+        assertTrue(MediaPlayerNotifications.record(session, first))
+        assertTrue(MediaPlayerNotifications.record(session, second))
+        assertEquals(second, session.mediaPlayerNotifications["TRANSPORT_CONNECTION_STATUS_CHANGED"])
+        assertEquals(1, session.mediaPlayerNotifications.size)
+    }
+
+    @Test
+    fun case_90dd7e47ac56_aNotificationOfAnotherSessionIsNotKept() {
+        val session = ClientSessionData(Messenger(null as Handler?), mediaDeliverySessionId = "sid-1")
+        assertFalse(MediaPlayerNotifications.record(session, MediaPlayerNotifications.parse(bundle("CAN_PLAY", "sid-2"))!!))
+        assertFalse(MediaPlayerNotifications.record(null, MediaPlayerNotifications.parse(bundle("CAN_PLAY", "sid-1"))!!))
+        assertTrue(session.mediaPlayerNotifications.isEmpty())
+    }
+
+    // The message of the Media Stream Handler reaches the session of its client
+    @Test
+    fun case_90dd7e47ac56_theMessageOfTheMediaStreamHandlerIsKeptForTheSessionOfItsClient() {
+        val sessions = HashMap<Int, ClientSessionData>()
+        val handler = IncomingMessageHandler(sessions, mockk<OutgoingMessageHandler>(relaxed = true))
+        val msg = mockk<Message>(relaxed = true)
+        val data = bundle("TRANSPORT_CONNECTION_STATUS_CHANGED", "sid-1", components = listOf("v1"), protocol = "TRANSPORT_PROTOCOL_TCP", paths = 1)
+        every { msg.data } returns data
+        every { msg.peekData() } returns data
+        every { data.getString(SessionHandlerBundleKeys.CLIENT_INSTANCE_ID) } returns "i1"
+        msg.what = MediaPlayerMessageTypes.MEDIA_PLAYER_NOTIFICATION
+        val key = com.fivegmag.a5gmsmediasessionhandler.controller.ClientKey.of(msg)
+        sessions[key] = ClientSessionData(Messenger(null as Handler?), mediaDeliverySessionId = "sid-1")
+        handler.IncomingHandler().handleMessage(msg)
+        assertEquals(listOf("v1"), sessions[key]!!.mediaPlayerNotifications["TRANSPORT_CONNECTION_STATUS_CHANGED"]!!.transportConnection!!.componentIds)
+    }
+}

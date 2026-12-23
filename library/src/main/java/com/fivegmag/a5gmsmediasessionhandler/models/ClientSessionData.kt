@@ -30,6 +30,8 @@ data class ClientSessionData(
     // the format of the reports of a manifest configuration is gzip
     // step 10 of TS 26.501 V19.4.0 clause 5.2.3: the parameters of the MPD that the Media Player notified (null until it did)
     var manifestParameters: ManifestParameters? = null,
+    // the latest notification of each event of the Media Player (TS 26.512 V19.3.0 table 13.2.5-1) that the Media Stream Handler sent at reference point M11d
+    var mediaPlayerNotifications: HashMap<String, com.fivegmag.a5gmsmediasessionhandler.controller.MediaPlayerNotificationRecord> = HashMap(),
     // the access token that the application gave to createMediaDeliverySession: presented to the Media AF at M5 (TS 26.510 V19.2.0 table 11.2.2.1-1)
     var accessToken: String? = null,
     // the Media AS domain names of the media delivery session (TS 26.510 V19.2.0 table 11.2.2.1-1), which the scope of a Dynamic Policy follows (clause 11.3.1.2)

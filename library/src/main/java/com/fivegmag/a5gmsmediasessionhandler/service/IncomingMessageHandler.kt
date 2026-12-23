@@ -8,6 +8,7 @@ import android.os.Message
 import android.os.Messenger
 import android.util.Log
 import com.fivegmag.a5gmscommonlibrary.helpers.ContentTypes
+import com.fivegmag.a5gmscommonlibrary.helpers.MediaPlayerMessageTypes
 import com.fivegmag.a5gmscommonlibrary.helpers.PlayerStates
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerBundleKeys
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerEvents
@@ -23,6 +24,7 @@ import com.fivegmag.a5gmsmediasessionhandler.controller.CivicLookup
 import com.fivegmag.a5gmsmediasessionhandler.controller.LocationFilter
 import com.fivegmag.a5gmsmediasessionhandler.controller.ClientDataReportingParser
 import com.fivegmag.a5gmsmediasessionhandler.controller.ManifestMetricsConfiguration
+import com.fivegmag.a5gmsmediasessionhandler.controller.MediaPlayerNotifications
 import com.fivegmag.a5gmsmediasessionhandler.controller.AndroidFlowEndpoints
 import com.fivegmag.a5gmsmediasessionhandler.controller.ConsumptionReportingController
 import com.fivegmag.a5gmsmediasessionhandler.controller.DynamicPolicyController
@@ -97,6 +99,8 @@ class IncomingMessageHandler(
                     SessionHandlerMessageTypes.STATUS_MESSAGE -> handleStatusMessage(msg)
 
                     SessionHandlerMessageTypes.MANIFEST_NOTIFICATION -> handleManifestNotification(msg)
+
+                    MediaPlayerMessageTypes.MEDIA_PLAYER_NOTIFICATION -> handleMediaPlayerNotification(msg)
 
                     SessionHandlerMessageTypes.METRIC_THRESHOLD_CROSSED -> qoeMetricsReportingController.handleMetricThresholdCrossed(msg)
 
@@ -222,6 +226,17 @@ class IncomingMessageHandler(
         )
         clientsSessionData[clientId]?.manifestParameters = parameters
         Log.i(TAG, "Manifest notification of client $clientId: $parameters")
+    }
+
+    // TS 26.512 V19.3.0 clause 13.2.5: a notification of the Media Player at reference point M11d
+    private fun handleMediaPlayerNotification(msg: Message) {
+        val clientId = ClientKey.of(msg)
+        val notification = MediaPlayerNotifications.parse(msg.data as Bundle) ?: return
+        if (MediaPlayerNotifications.record(clientsSessionData[clientId], notification)) {
+            Log.i(TAG, "Media Player notification of client $clientId: $notification")
+        } else {
+            Log.w(TAG, "Media Player notification of client $clientId is for no media delivery session of it: $notification")
+        }
     }
 
     private fun handlePlaybackStateEnded(clientId: Int) {
