@@ -113,6 +113,9 @@ class DynamicPolicyService(
     val activeRequestedQoS: ClientPolicySpecification? @Synchronized get() = policy?.applicationFlowBindings?.firstOrNull { it.qosSpecification != null }?.qosSpecification
         ?.copy(l4SRequired = null, qoSMonitoringRequired = null, downlinkExpeditedTransferIndication = null) // the requirements and the indication are those of the Dynamic Policy request (clause 5.3.3.2), not of a Network Assistance Session
 
+    /** The service component that the dynamic QoS policy in force is for (its first application flow binding), which a Network Assistance Session cites when the request names none; null when no policy is in force */
+    val activeComponentReference: String? @Synchronized get() = policy?.applicationFlowBindings?.firstOrNull()?.componentReference
+
     private fun fail(reason: String): Nothing? {
         lastFailure = reason
         return null

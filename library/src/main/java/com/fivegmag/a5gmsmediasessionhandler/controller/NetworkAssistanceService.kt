@@ -37,7 +37,9 @@ class NetworkAssistanceService(
     private val emit: (ClientEvent) -> Unit,
     private val location: () -> TypedLocation? = { null },
     /** The flows that the Network Assistance Sessions of the other media delivery sessions of this Media Session Handler cite (clause 5.3.4.2) */
-    private val flowsOfOtherSessions: () -> List<ApplicationFlowDescription> = { emptyList() }
+    private val flowsOfOtherSessions: () -> List<ApplicationFlowDescription> = { emptyList() },
+    /** The service component that the dynamic QoS policy in force is for; null when none is in force */
+    private val activeComponentReference: () -> String? = { null }
 ) {
     var lastFailure: String? = null
         private set
@@ -66,7 +68,7 @@ class NetworkAssistanceService(
         val m5 = clientFor(sai) ?: return fail("the Service Access Information has no Network Assistance server")
         val held = session
         val template = activePolicyTemplateId()
-        val component = if (template != null) componentReference else null
+        val component = citedComponent(componentReference, template)
         val requested = if (template != null) activeRequestedQoS() else null
         if (held != null && held.policyTemplateId == template && held.componentReference == component && held.requestedQoS == requested) return held
 
@@ -80,7 +82,7 @@ class NetworkAssistanceService(
             return fail("another media delivery session of this Media Session Handler has a Network Assistance Session for the same application flow")
         }
         val request = DynamicPolicyRequests.networkAssistanceSession(
-            mediaDeliverySessionId, flow, template, componentReference, requested, DynamicPolicyRequests.locationFor(sai, location)
+            mediaDeliverySessionId, flow, template, component, requested, DynamicPolicyRequests.locationFor(sai, location)
         )
         val result: M5Result<NetworkAssistanceSession> =
             if (held?.naSessionId != null) m5.replace(sai.provisioningSessionId, held.naSessionId!!, request, sessionTag)
@@ -94,6 +96,16 @@ class NetworkAssistanceService(
         flowInForce = flow
         if (held?.naSessionId == null) session?.naSessionId?.let(subscribeTopic)
         return session
+    }
+
+    /**
+     * The service component that the session cites: with a dynamic QoS policy in force the one that the request names, or, when it names none (the
+     * Media Stream Handler asks for the initial bit rate recommendation before the application names one), the one that the policy is for; none otherwise.
+     */
+    private fun citedComponent(componentReference: String, template: String?): String? {
+        if (template == null) return null
+        if (componentReference.isNotEmpty()) return componentReference
+        return activeComponentReference() ?: componentReference
     }
 
     // the flows of this service are packet filters only (a domain name is never cited, see flowDescriptions)
