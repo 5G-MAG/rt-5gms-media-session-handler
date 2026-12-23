@@ -25,9 +25,11 @@ import org.junit.Test
  */
 class MediaPlayerNotificationUnitTest {
     private fun bundle(
-        event: String?, session: String?, reason: String? = null, components: List<String>? = null, protocol: String? = null, paths: Int? = null
+        event: String?, session: String?, reason: String? = null, components: List<String>? = null, protocol: String? = null, paths: Int? = null,
+        operationPoint: String? = null
     ): Bundle {
         val bundle = mockk<Bundle>(relaxed = true)
+        every { bundle.getString(SessionHandlerBundleKeys.SERVICE_OPERATION_POINT_REFERENCE) } returns operationPoint
         every { bundle.getString(SessionHandlerBundleKeys.EVENT) } returns event
         every { bundle.getString(SessionHandlerBundleKeys.MEDIA_DELIVERY_SESSION_IDENTIFIER) } returns session
         every { bundle.getString(SessionHandlerBundleKeys.ERROR_REASON) } returns reason
@@ -57,6 +59,17 @@ class MediaPlayerNotificationUnitTest {
         val notification = MediaPlayerNotifications.parse(bundle("DOWNLOAD_ERROR", "sid-1", reason = "ERROR_DOWNLOAD_DEADLINE_MISSED"))!!
         assertEquals("ERROR_DOWNLOAD_DEADLINE_MISSED", notification.errorReason)
         assertNull(notification.transportConnection)
+    }
+
+    // Table 13.2.5-1: OPERATION_POINT_CHANGED has the external reference identifier of the Service Operation Point that is selected now
+    @Test
+    fun case_eea760fc1335_anOperationPointChangeHasTheReferenceOfTheSelectedPoint() {
+        val notification = MediaPlayerNotifications.parse(bundle("OPERATION_POINT_CHANGED", "sid-1", operationPoint = "2"))!!
+        assertEquals("2", notification.serviceOperationPointReference)
+        val session = ClientSessionData(Messenger(null as Handler?), mediaDeliverySessionId = "sid-1")
+        assertTrue(MediaPlayerNotifications.record(session, notification))
+        assertEquals("2", session.mediaPlayerNotifications["OPERATION_POINT_CHANGED"]!!.serviceOperationPointReference)
+        assertNull(MediaPlayerNotifications.parse(bundle("OPERATION_POINT_CHANGED", "sid-1"))!!.serviceOperationPointReference)
     }
 
     @Test

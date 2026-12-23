@@ -12,7 +12,9 @@ data class MediaPlayerNotificationRecord(
     val event: String,
     val mediaDeliverySessionId: String?,
     val errorReason: String?,
-    val transportConnection: TransportConnectionInformation?
+    val transportConnection: TransportConnectionInformation?,
+    /** OPERATION_POINT_CHANGED: the external reference identifier of the Service Operation Point that is selected now (null: none) */
+    val serviceOperationPointReference: String? = null
 )
 
 /**
@@ -33,7 +35,8 @@ object MediaPlayerNotifications {
             )
         } else null
         return MediaPlayerNotificationRecord(
-            event, bundle.getString(SessionHandlerBundleKeys.MEDIA_DELIVERY_SESSION_IDENTIFIER), bundle.getString(SessionHandlerBundleKeys.ERROR_REASON), transport
+            event, bundle.getString(SessionHandlerBundleKeys.MEDIA_DELIVERY_SESSION_IDENTIFIER), bundle.getString(SessionHandlerBundleKeys.ERROR_REASON), transport,
+            bundle.getString(SessionHandlerBundleKeys.SERVICE_OPERATION_POINT_REFERENCE)
         )
     }
 
