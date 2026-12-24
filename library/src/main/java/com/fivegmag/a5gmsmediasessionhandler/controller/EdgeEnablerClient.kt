@@ -52,7 +52,8 @@ class EdgeProtocolException(val status: Int, val problemCause: String?, message:
  * - Eees_EECRegistration_Request (clause 5.2.2.2): POST to {apiRoot}/eees-eecregistration/v1/registrations with the EECRegistration (the EEC identifier),
  *   answered with 201, the registration in the body and its URL in the Location header; removed with DELETE on that URL (clause 5.2.2.4);
  * - Eees_EASDiscovery_EasDiscRequest (clause 5.3.2.2): POST to {apiRoot}/eees-easdiscovery/v1/eas-profiles/request-discovery with the EasDiscoveryReq
- *   (the requestor is the EEC, the filter the EAS characteristics of the discovery template), answered with 200 and the EasDiscoveryResp.
+ *   (the requestor is the EEC, the filter the EAS characteristics of the discovery template), answered with 200 and the EasDiscoveryResp;
+ * - Eees_UEIdentifier_Get (clause 5.4.2.2 of TS 29.558): POST to {apiRoot}/eees-ueidentifier/v1/get with the UserInfo, answered with 200 and the UeIdInfo.
  * Calls block, so they belong on a background thread. Authorization of the EEC (TS 33.558) and the optional features of the APIs are not used.
  */
 class EdgeEnablerClient(private val http: OkHttpClient, private val eecId: String) {
@@ -139,6 +140,21 @@ class EdgeEnablerClient(private val http: OkHttpClient, private val eecId: Strin
         val answer = call(post("${eesApiRoot.trimEnd('/')}/eees-easdiscovery/v1/eas-profiles/request-discovery", body), "EAS discovery")
             ?: return emptyList()
         return answer.json.arrayOf("discoveredEas").map { it.asJsonObject }.filter { it.get("eas")?.isJsonObject == true }
+    }
+
+    /**
+     * EDGE-1: the UE IDs of the EAS (Eees_UEIdentifier_Get, clause 8.6.5 of TS 23.558 and clause 5.4.2.2 of TS 29.558): POST to {apiRoot}/eees-ueidentifier/v1/get
+     * with the UserInfo (the identifier of the EEC as the requestor, the EAS identifiers, and the IPv4 address of the UE), answered with 200 and the
+     * UeIdInfo. The result is the UeId objects of the answer, whole; an element that is not an object is left out.
+     */
+    fun getUeIds(eesApiRoot: String, easIds: List<String>, ueIpv4Address: String): List<JsonObject> {
+        val body = JsonObject().apply {
+            addProperty("requestorId", eecId)
+            add("easIds", JsonArray().apply { easIds.forEach { add(it) } })
+            add("ipAddr", JsonObject().apply { addProperty("ipv4Addr", ueIpv4Address) })
+        }
+        val answer = call(post("${eesApiRoot.trimEnd('/')}/eees-ueidentifier/v1/get", body), "UE ID request") ?: return emptyList()
+        return answer.json.arrayOf("ueIds").map { it.asJsonObject }
     }
 
     private class Answer(val status: Int, val json: JsonObject, val location: String?)

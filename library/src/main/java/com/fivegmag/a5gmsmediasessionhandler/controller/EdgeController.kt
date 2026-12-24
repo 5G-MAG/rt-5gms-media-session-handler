@@ -152,14 +152,48 @@ class EdgeController(private var httpClient: OkHttpClient = OkHttpClient()) {
      * again. The answer is the DiscoveredEas objects of the first Edge Enabler Server that lists any, or the reason that nothing was found. Blocks on
      * the network, so it belongs on a background thread.
      */
-    fun discoverEasFor(ecsApiRoots: List<String>, acProfile: JsonObject, filter: JsonObject): EdgeAcOutcome<List<JsonObject>> {
+    fun discoverEasFor(ecsApiRoots: List<String>, acProfile: JsonObject, filter: JsonObject): EdgeAcOutcome<List<JsonObject>> =
+        askEes(ecsApiRoots, listOf(acProfile), { root -> "The Edge Enabler Server $root has no EAS for the request" }) { eec, root ->
+            eec.discoverWithFilter(root, filter)
+        }
+
+    /**
+     * The UE IDs for an Application Client (clause 8.14.2.6 of TS 23.558, step 3): the EEC asks the Edge Enabler Server with the UE Identifier API
+     * (clause 8.6.5) for the UE IDs of the EAS, by the IPv4 address of the UE, which is the one that the platform tells ([flows]); the request needs
+     * the UE ID or the IP address of the UE, and the EEC has no UE ID. The Edge Enabler Server is found as for the EAS discovery. The answer is the
+     * UeId objects of the first Edge Enabler Server that gives any for the EAS, or the reason that there was none. Blocks on the network.
+     */
+    fun ueIdsFor(ecsApiRoots: List<String>, easIds: List<String>): EdgeAcOutcome<List<JsonObject>> {
+        val address = flows()?.ueIpv4Address()?.takeIf { it.isNotBlank() }
+            ?: return EdgeAcOutcome.Failure("The EEC has no IP address of the UE to ask for the UE ID")
+        return askEes(ecsApiRoots, emptyList(), { root -> "The Edge Enabler Server $root gave no UE ID for the EAS" }) { eec, root ->
+            // the UE ID list is that of the UE IDs that were asked for: an element of another EAS, or of none, or without a UE ID is not in it
+            eec.getUeIds(root, easIds, address).filter { ueId ->
+                ueId.get("easId")?.takeIf { it.isJsonPrimitive }?.asString in easIds &&
+                    listOf("edgeUeId", "afSpecUeId").count { ueId.get(it)?.isJsonPrimitive == true } == 1
+            }
+        }
+    }
+
+    /**
+     * The calls of an EEC operation for an Application Client at an Edge Enabler Server: the Edge Configuration Server (the first of [ecsApiRoots] that
+     * gives servers, the one of the device without any) is asked for the Edge Enabler Servers with the AC profiles, then each of them is registered
+     * with where the Edge Configuration Server says so, asked with [ask] (again after the registration where it wants one) and released again.
+     * The answer is that of the first Edge Enabler Server for which [ask] gives anything, or the reason that nothing was found.
+     */
+    private fun <T> askEes(
+        ecsApiRoots: List<String>,
+        acProfiles: List<JsonObject>,
+        nothingFound: (String) -> String,
+        ask: (EdgeEnablerClient, String) -> List<T>
+    ): EdgeAcOutcome<List<T>> {
         val roots = ecsApiRoots.filter { it.isNotBlank() }.ifEmpty { listOfNotNull(ecsApiRoot?.takeIf { it.isNotBlank() }) }
         if (roots.isEmpty()) return EdgeAcOutcome.Failure("No Edge Configuration Server is configured")
         val eec = EdgeEnablerClient(httpClient, eecId)
         var reason = "The Edge Configuration Server gave no Edge Enabler Server"
         for (ecs in roots) {
             val servers = try {
-                eec.requestServiceProvisioning(ecs, listOf(acProfile))
+                eec.requestServiceProvisioning(ecs, acProfiles)
             } catch (e: Exception) {
                 reason = e.message ?: reason
                 continue
@@ -167,9 +201,9 @@ class EdgeController(private var httpClient: OkHttpClient = OkHttpClient()) {
             for (ees in servers) {
                 val root = ees.endPt?.apiRoot() ?: continue
                 try {
-                    val found = discoverWithFilterAt(eec, root, ees.eecRegConf, filter)
+                    val found = askAt(eec, root, ees.eecRegConf, ask)
                     if (found.isNotEmpty()) return EdgeAcOutcome.Success(found)
-                    reason = "The Edge Enabler Server $root has no EAS for the request"
+                    reason = nothingFound(root)
                 } catch (e: Exception) {
                     reason = e.message ?: reason
                 }
@@ -178,17 +212,17 @@ class EdgeController(private var httpClient: OkHttpClient = OkHttpClient()) {
         return EdgeAcOutcome.Failure(reason)
     }
 
-    private fun discoverWithFilterAt(eec: EdgeEnablerClient, eesApiRoot: String, registrationConfigured: Boolean, filter: JsonObject): List<JsonObject> {
+    private fun <T> askAt(eec: EdgeEnablerClient, eesApiRoot: String, registrationConfigured: Boolean, ask: (EdgeEnablerClient, String) -> List<T>): List<T> {
         var registration: EecRegistration? = null
         try {
             if (registrationConfigured) registration = eec.register(eesApiRoot)
             return try {
-                eec.discoverWithFilter(eesApiRoot, filter)
+                ask(eec, eesApiRoot)
             } catch (e: EdgeProtocolException) {
                 // the Edge Enabler Server wants the EEC registered before it answers (the cause REGISTRATION_REQUIRED of TS 24.558)
                 if (e.status != 403 || e.problemCause != "REGISTRATION_REQUIRED" || registration != null) throw e
                 registration = eec.register(eesApiRoot)
-                eec.discoverWithFilter(eesApiRoot, filter)
+                ask(eec, eesApiRoot)
             }
         } finally {
             release(eesApiRoot, registration, eec)

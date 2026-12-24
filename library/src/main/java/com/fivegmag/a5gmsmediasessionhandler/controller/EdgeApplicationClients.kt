@@ -3,7 +3,9 @@ package com.fivegmag.a5gmsmediasessionhandler.controller
 import android.os.Messenger
 import com.fivegmag.a5gmscommonlibrary.helpers.AcrActions
 import com.fivegmag.a5gmscommonlibrary.helpers.EecServices
+import com.fivegmag.a5gmscommonlibrary.helpers.UeIdTypes
 import com.fivegmag.a5gmscommonlibrary.models.EcsConfigurationInformation
+import com.fivegmag.a5gmscommonlibrary.models.UeIdEntry
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
@@ -56,6 +58,9 @@ data class ServicesSubscriptionRequest(
 
 /** The ACR trigger request (table 8.14.3.10-1): the AC profile as the application gave it, the requested ACR action and the identifier of the S-EAS */
 data class AcrTriggerRequest(val acProfile: String?, val securityCredentials: String?, val requestedAction: String?, val sEasInformation: String?)
+
+/** The UE ID request (table 8.14.3.19-1): the EAS ID list as the application gave it */
+data class UeIdRequest(val securityCredentials: String?, val easIds: List<String>?)
 
 /** The successful EEC services subscription response (table 8.14.3.13-1) */
 data class ServicesSubscriptionResponse(val subscriptionId: String, val confirmedServices: List<String>, val expirationTime: String? = null)
@@ -320,6 +325,32 @@ class EdgeApplicationClients(private val edge: EdgeController) {
             return EdgeAcOutcome.Failure("The requested ACR action is missing or is neither ACR detection nor ACR initiation")
         if (request.sEasInformation.isNullOrBlank()) return EdgeAcOutcome.Failure("The S-EAS information of the ACR trigger request is missing")
         return EdgeAcOutcome.Failure("The AC has not subscribed for ACR notifications")
+    }
+
+    /**
+     * Eeec_UEId_Request (clause 8.14.2.6): the EEC checks the credentials, validates the request (a list of EAS IDs, none of them empty) and asks the
+     * Edge Enabler Server for the UE IDs of the EAS with the UE Identifier API; the answer is the UE ID list (table 8.14.3.20-1) of the UE IDs for the
+     * EAS that were asked for, each with its type and its EAS ID, or the cause of the failure. The ECS is the one that the AC gave when it registered
+     * (clause 8.3.2.1), the ones of all its registrations, the latest first, as the request has no AC profile; the ECS of the device without any.
+     * Blocks on the network, so it belongs on a background thread.
+     */
+    fun requestUeIds(owner: Int, request: UeIdRequest): EdgeAcOutcome<List<UeIdEntry>> {
+        credentialsFailure(request.securityCredentials)?.let { return EdgeAcOutcome.Failure(it) }
+        val easIds = request.easIds
+        if (easIds.isNullOrEmpty() || easIds.any { it.isBlank() }) return EdgeAcOutcome.Failure("The EAS ID list of the UE ID request is missing, empty or has an empty EAS ID")
+        val ecsRoots = registrations.values.filter { it.owner == owner }.sortedByDescending { it.sequence }
+            .flatMap { it.ecsInformation }.map { apiRootOf(it) }.distinct()
+        return when (val found = edge.ueIdsFor(ecsRoots, easIds)) {
+            is EdgeAcOutcome.Failure -> found
+            is EdgeAcOutcome.Success -> EdgeAcOutcome.Success(found.value.map { ueId ->
+                val edgeUeId = ueId.get("edgeUeId")?.takeIf { it.isJsonPrimitive }?.asString
+                UeIdEntry(
+                    edgeUeId ?: ueId.get("afSpecUeId").asString,
+                    if (edgeUeId != null) UeIdTypes.EDGE_UE_ID else UeIdTypes.AF_SPECIFIC_UE_ID,
+                    ueId.get("easId").asString
+                )
+            })
+        }
     }
 
     /** The required EEC services that the EEC handles, in the order of the request, or the failure when the request has none of them or has no list */

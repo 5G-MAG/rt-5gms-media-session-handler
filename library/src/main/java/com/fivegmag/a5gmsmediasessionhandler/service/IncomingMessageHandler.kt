@@ -180,6 +180,8 @@ class IncomingMessageHandler(
 
                     EdgeApplicationClientMessageTypes.ACR_TRIGGER_REQUEST -> edgeApplicationClientController.handleAcrTriggerRequest(msg)
 
+                    EdgeApplicationClientMessageTypes.UE_ID_REQUEST -> edgeApplicationClientController.handleUeIdRequest(msg)
+
                     EdgeApplicationClientMessageTypes.SERVICES_SUBSCRIBE -> edgeApplicationClientController.handleServicesSubscribe(msg)
 
                     EdgeApplicationClientMessageTypes.SERVICES_UPDATE_SUBSCRIPTION -> edgeApplicationClientController.handleServicesUpdateSubscription(msg)

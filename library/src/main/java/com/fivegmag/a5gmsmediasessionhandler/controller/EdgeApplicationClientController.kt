@@ -115,6 +115,25 @@ class EdgeApplicationClientController(
         })
     }
 
+    /** Eeec_UEId_Request (clause 8.14.4.6.1) */
+    fun handleUeIdRequest(msg: Message) {
+        val clientId = ClientKey.of(msg)
+        val data: Bundle = msg.data
+        val request = UeIdRequest(data.getString(Keys.SECURITY_CREDENTIALS), data.getStringArrayList(Keys.EAS_IDS))
+        val replyTo = replyTo(msg, clientId)
+        background(Runnable {
+            val answer = try {
+                when (val outcome = clients.requestUeIds(clientId, request)) {
+                    is EdgeAcOutcome.Success -> mapOf<String, Any?>(SessionHandlerBundleKeys.SUCCEEDED to true, Keys.UE_IDS to ArrayList(outcome.value))
+                    is EdgeAcOutcome.Failure -> failure(outcome.cause)
+                }
+            } catch (e: Exception) {
+                failure("The UE ID request failed: " + e.message)
+            }
+            reply(EdgeApplicationClientMessageTypes.UE_ID_REQUEST_REPLY, answer, replyTo)
+        })
+    }
+
     /** Eeec_ACRTrigger_Request (clause 8.14.4.4.1) */
     fun handleAcrTriggerRequest(msg: Message) {
         val clientId = ClientKey.of(msg)
