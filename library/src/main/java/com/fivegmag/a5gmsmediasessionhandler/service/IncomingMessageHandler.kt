@@ -30,6 +30,7 @@ import com.fivegmag.a5gmsmediasessionhandler.controller.ConsumptionReportingCont
 import com.fivegmag.a5gmsmediasessionhandler.controller.EdgeController
 import com.fivegmag.a5gmsmediasessionhandler.controller.DynamicPolicyController
 import com.fivegmag.a5gmsmediasessionhandler.controller.ImplicitLaunch
+import com.fivegmag.a5gmsmediasessionhandler.controller.MbmsController
 import com.fivegmag.a5gmsmediasessionhandler.controller.InactivityWatch
 import com.fivegmag.a5gmsmediasessionhandler.controller.QoeMetricsReportingController
 import com.fivegmag.a5gmsmediasessionhandler.controller.NetworkAssistanceController
@@ -81,6 +82,7 @@ class IncomingMessageHandler(
     private lateinit var sessionController: SessionController
     private lateinit var notificationChannelController: NotificationChannelController
     private lateinit var edgeController: EdgeController
+    private val mbmsController = MbmsController()
     // the clients whose media delivery session was launched implicitly; the session ends when the client is inactive (clause 5.4.2.2)
     private val inactivityWatch = InactivityWatch(ImplicitLaunch.INACTIVITY_PERIOD_MS) { clientId ->
         CoroutineScope(Dispatchers.Main).launch { handleInactiveClient(clientId) }
@@ -185,6 +187,7 @@ class IncomingMessageHandler(
         qoeMetricsReportingController.resetClientSession(clientId)
         notificationChannelController.disconnect(clientId)
         edgeController.resetClientSession(clientId)
+        mbmsController.resetClientSession(clientId)
         inactivityWatch.resetClientSession(clientId)
     }
 
@@ -193,6 +196,7 @@ class IncomingMessageHandler(
         inactivityWatch.reset()
         notificationChannelController.reset()
         edgeController.reset()
+        mbmsController.reset()
         networkAssistanceController.reset()
         dynamicPolicyController.reset()
         sessionController.reset()
@@ -356,6 +360,8 @@ class IncomingMessageHandler(
                 prepareSlicesAndDataNetworks(clientId, serviceAccessInformation)
                 // steps 11 to 15, 22 and 23 of clause 8.1 of TS 26.501: edge resources are discovered before the media transfer; a failure leaves the session as it is
                 withContext(Dispatchers.IO) { edgeController.discover(clientId, serviceAccessInformation, mediaEntryPointUrl) }
+                // clause 4.6.2.5 of TS 26.501: a service that is also distributed via eMBMS makes the Media Session Handler invoke the MBMS Client
+                mbmsController.update(clientId, serviceAccessInformation.streamingAccess)
                 val consumptionRequest =
                     consumptionReportingController.getConsumptionRequest(
                         serviceAccessInformation
@@ -730,6 +736,7 @@ class IncomingMessageHandler(
     private fun notifyStreamingAccessUpdated(clientId: Int, streamingAccess: StreamingAccess) {
         val session = clientsSessionData[clientId] ?: return
         if (session.generalStatus == null) return
+        mbmsController.update(clientId, streamingAccess)
         val notification = Bundle()
         notification.putString(
             SessionHandlerBundleKeys.MEDIA_DELIVERY_SESSION_IDENTIFIER,
