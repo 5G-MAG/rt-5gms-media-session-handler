@@ -12,12 +12,16 @@ import com.fivegmag.a5gmsmediasessionhandler.network.IServiceAccessInformationAp
 import com.fivegmag.a5gmsmediasessionhandler.service.IncomingMessageHandler
 import com.fivegmag.a5gmsmediasessionhandler.service.OutgoingMessageHandler
 import com.sun.net.httpserver.HttpServer
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkConstructor
+import io.mockk.unmockkConstructor
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.Retrofit
@@ -34,10 +38,10 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 class LocalApiMbsClientUnitTest {
     private val requests = CopyOnWriteArrayList<String>()
-    private var status = 200
+    @Volatile private var status = 200
     private val server: HttpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).also { server ->
         server.createContext("/") { exchange ->
-            requests.add(exchange.requestMethod + " " + exchange.requestURI.rawPath + "?" + exchange.requestURI.rawQuery)
+            requests.add(exchange.requestMethod + " " + exchange.requestURI.rawPath + (exchange.requestURI.rawQuery?.let { "?$it" } ?: ""))
             val body = """{"activated": ${status == 200}}""".toByteArray()
             exchange.sendResponseHeaders(status, body.size.toLong())
             exchange.responseBody.use { it.write(body) }
@@ -118,7 +122,7 @@ class LocalApiMbsClientUnitTest {
             )
             val entry = ServiceListEntry("ps1", "service", arrayListOf(EntryPoint("https://media.example/live/manifest.m3u8", "application/x-mpegURL", null)))
             assertTrue(runBlocking { handler.startMediaDeliverySession(entry, 1, replyTo) })
-            assertEquals(listOf("GET /services/activate?external-service-id=com.example.service"), requests)
+            assertEquals(listOf("GET /services/activate?external-service-id=com.example.service"), requests.filter { it.contains("/services/") })
         } finally {
             handler.reset()
             af.close()
@@ -131,5 +135,66 @@ class LocalApiMbsClientUnitTest {
         handler.initialize(Properties().apply { setProperty("defaultServiceAccessInformationTimerInterval", "3600") })
         assertTrue(MbsClients.current === NoMbsClient)
         handler.reset()
+    }
+
+    @Test
+    fun case_df4767aa0e95_theManifestIsAtTheContentOfTheMbsClientUnderThePathOfTheMediaEntryPoint() {
+        val locator = LocalApiMbsClient(root).manifestLocator("https://media.example/live/manifest.mpd?token=a%20b")
+        assertEquals("$root/content/live/manifest.mpd?token=a%20b", locator)
+        assertEquals(listOf("GET /content/live/manifest.mpd?token=a%20b"), requests)
+    }
+
+    @Test
+    fun case_df4767aa0e95_aManifestThatTheMbsClientDoesNotHoldIsNotOffered() {
+        status = 404
+        assertNull(LocalApiMbsClient(root, timeoutMillis = 300).manifestLocator("https://media.example/live/manifest.mpd"))
+    }
+
+    @Test
+    fun case_df4767aa0e95_aManifestThatArrivesWhileTheMbsClientIsAskedIsOffered() {
+        status = 404
+        Thread { Thread.sleep(400); status = 200 }.start()
+        assertEquals("$root/content/live/manifest.mpd", LocalApiMbsClient(root, timeoutMillis = 3000).manifestLocator("https://media.example/live/manifest.mpd"))
+    }
+
+    @Test
+    fun case_df4767aa0e95_anMbsClientThatCannotBeReachedHostsNoManifest() {
+        server.stop(0)
+        assertNull(LocalApiMbsClient(root, timeoutMillis = 300).manifestLocator("https://media.example/live/manifest.mpd"))
+    }
+
+    @Test
+    fun case_df4767aa0e95_theSessionStartPutsTheManifestOfTheMbsClientInThePlaybackRequest() {
+        val af = MediaAfDouble()
+        val sessions = HashMap<Int, ClientSessionData>()
+        val handler = IncomingMessageHandler(sessions, mockk<OutgoingMessageHandler>(relaxed = true))
+        val replyTo = Messenger(null as Handler?)
+        val requestsOfPlayback = ArrayList<com.fivegmag.a5gmscommonlibrary.session.PlaybackRequest>()
+        mockkConstructor(android.os.Bundle::class)
+        every { anyConstructed<android.os.Bundle>().putParcelable(any(), any<android.os.Parcelable>()) } answers {
+            (secondArg<android.os.Parcelable>() as? com.fivegmag.a5gmscommonlibrary.session.PlaybackRequest)?.let { requestsOfPlayback.add(it) }
+        }
+        try {
+            handler.initialize(Properties().apply {
+                setProperty("defaultServiceAccessInformationTimerInterval", "3600")
+                setProperty("mbsClientLocalApi", root)
+            })
+            sessions[1] = ClientSessionData(replyTo)
+            val data = sessions[1]!!.serviceAccessInformationSessionData
+            data.api = Retrofit.Builder().addConverterFactory(GsonConverterFactory.create()).client(OkHttpClient()).baseUrl(af.baseUrl).build()
+                .create(IServiceAccessInformationApi::class.java)
+            data.m5BaseUrl = af.baseUrl
+            af.answer(
+                "GET", "service-access-information/ps1",
+                MediaAfDouble.Response(200, """{"provisioningSessionId": "ps1", "streamingAccess": {"mbsExternalServiceIdentifier": "com.example.service"}}""")
+            )
+            val entry = ServiceListEntry("ps1", "service", arrayListOf(EntryPoint("https://media.example/live/manifest.m3u8", "application/x-mpegURL", null)))
+            assertTrue(runBlocking { handler.startMediaDeliverySession(entry, 1, replyTo) })
+            assertEquals(listOf("$root/content/live/manifest.m3u8"), requestsOfPlayback.single().entryPoints.map { it.locator })
+        } finally {
+            unmockkConstructor(android.os.Bundle::class)
+            handler.reset()
+            af.close()
+        }
     }
 }

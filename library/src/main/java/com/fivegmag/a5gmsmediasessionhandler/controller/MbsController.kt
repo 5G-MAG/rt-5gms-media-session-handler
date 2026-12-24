@@ -55,6 +55,21 @@ class MbsController {
         synchronized(lock) { activated[clientId] = identifier }
     }
 
+    /**
+     * The URL of the manifest that the MBS Client hosts for the Media Entry Point [mediaEntryPointUrl] of the client (clause 4.14 of TS 26.512): the
+     * manifest request goes to the Media Server in the MBSTF Client when the service of the client is active at the MBS Client and the MBS Client hosts
+     * the manifest, otherwise to the 5GMSd AS over M4d (null). Blocks on the network, so it belongs on a background thread.
+     */
+    fun manifestOf(clientId: Int, mediaEntryPointUrl: String): String? {
+        if (synchronized(lock) { activated[clientId] } == null) return null
+        return try {
+            client().manifestLocator(mediaEntryPointUrl)
+        } catch (e: Exception) {
+            Log.w(TAG, "The MBS Client cannot tell where it hosts the manifest: " + e.message)
+            null
+        }
+    }
+
     /** The media delivery session of the client ends */
     fun resetClientSession(clientId: Int) = update(clientId, null)
 

@@ -372,11 +372,14 @@ class IncomingMessageHandler(
                 mbmsController.update(clientId, serviceAccessInformation.streamingAccess)
                 // clause 4.13 of TS 26.512: the manifest request goes to the MBMS Client when the service is an MBMS User Service, otherwise to the 5GMSd AS over M4d
                 val mbmsManifest = withContext(Dispatchers.IO) { mbmsController.manifestOf(clientId, finalEntryPoints[0].contentType) }
-                val playbackEntryPoints = if (mbmsManifest == null) finalEntryPoints else
-                    ArrayList(finalEntryPoints).also { it[0] = it[0].copy(locator = mbmsManifest) }
-                notifiedEntryPointUrl = mbmsManifest
                 // clause 4.9.2.5 of TS 26.501: a service that is also distributed via MBS makes the Media Session Handler invoke the MBS Client
                 mbsController.update(clientId, serviceAccessInformation.streamingAccess)
+                // clause 4.14 of TS 26.512: likewise the manifest request goes to the Media Server in the MBSTF Client when the service is an MBS User Service
+                // (the MBMS Client first, when both hold it)
+                val hostedManifest = mbmsManifest ?: withContext(Dispatchers.IO) { mbsController.manifestOf(clientId, finalEntryPoints[0].locator) }
+                val playbackEntryPoints = if (hostedManifest == null) finalEntryPoints else
+                    ArrayList(finalEntryPoints).also { it[0] = it[0].copy(locator = hostedManifest) }
+                notifiedEntryPointUrl = hostedManifest
                 val consumptionRequest =
                     consumptionReportingController.getConsumptionRequest(
                         serviceAccessInformation

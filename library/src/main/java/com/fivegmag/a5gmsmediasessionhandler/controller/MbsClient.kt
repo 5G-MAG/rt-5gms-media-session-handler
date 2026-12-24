@@ -28,6 +28,13 @@ interface MbsClient {
 
     /** Clause 5.5.3 of TS 26.502, step 14: deactivate the MBS User Service Session of the service */
     fun deactivateUserService(externalServiceId: String)
+
+    /**
+     * Clause 4.14 of TS 26.512: the URL at which the Media Server of the MBSTF Client (MBS-7) hosts the manifest that the Media Entry Point
+     * [mediaEntryPointUrl] names, when the service is currently available as an MBS User Service; null when it is not, or when this MBS Client has
+     * no such server: the manifest request then goes to the 5GMSd AS over M4d. The specification leaves to the implementation how the decision is made.
+     */
+    fun manifestLocator(mediaEntryPointUrl: String): String? = null
 }
 
 /** The MBS Client that the Media Session Handler invokes: set by the integrator of a device that has one */
@@ -74,6 +81,28 @@ class LocalApiMbsClient(
         request("deactivate", externalServiceId)
     }
 
+    /**
+     * The Media Server of the MBSTF Client is the content of the local API, which serves the objects of the active Distribution Sessions at the path
+     * of their Content-Location: the manifest is at {apiRoot}/content followed by the path and the query of the Media Entry Point. It is offered when
+     * the MBS Client holds it, asked for again until [timeoutMillis] has passed since the objects of a Distribution Session may still be arriving
+     * (implementation choice, the specification leaves the decision to the implementation).
+     */
+    override fun manifestLocator(mediaEntryPointUrl: String): String? {
+        val entry = mediaEntryPointUrl.toHttpUrlOrNull() ?: return null
+        val url = root?.newBuilder()?.addPathSegment("content")?.addPathSegments(entry.encodedPath.trimStart('/'))?.encodedQuery(entry.encodedQuery)?.build() ?: return null
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (true) {
+            val held = try {
+                http.newCall(Request.Builder().url(url).get().build()).execute().use { it.isSuccessful }
+            } catch (e: IOException) {
+                return null
+            }
+            if (held) return url.toString()
+            if (System.currentTimeMillis() + RETRY_MILLIS > deadline) return null
+            Thread.sleep(RETRY_MILLIS)
+        }
+    }
+
     private fun request(operation: String, externalServiceId: String): CompletableFuture<Boolean>? {
         val url = root?.newBuilder()?.addPathSegments("services/$operation")?.addQueryParameter("external-service-id", externalServiceId)?.build()
         if (url == null) {
@@ -96,5 +125,6 @@ class LocalApiMbsClient(
 
     private companion object {
         const val TAG = "5GMS-LocalApiMbsClient"
+        const val RETRY_MILLIS = 250L
     }
 }

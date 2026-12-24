@@ -7,6 +7,7 @@ import com.fivegmag.a5gmsmediasessionhandler.controller.MbsController
 import com.fivegmag.a5gmsmediasessionhandler.controller.NoMbsClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
 
@@ -29,6 +30,12 @@ class MbsControllerUnitTest {
 
         override fun deactivateUserService(externalServiceId: String) {
             calls.add("deactivate($externalServiceId)")
+        }
+
+        var hosted: String? = null
+        override fun manifestLocator(mediaEntryPointUrl: String): String? {
+            calls.add("manifestLocator($mediaEntryPointUrl)")
+            return hosted
         }
     }
 
@@ -132,5 +139,53 @@ class MbsControllerUnitTest {
         controller.update(2, access("com.example.other"))
         controller.reset()
         assertEquals(setOf("activate(com.example.service)", "activate(com.example.other)", "deactivate(com.example.service)", "deactivate(com.example.other)"), mbs.calls.toSet())
+    }
+
+    // ---- clause 4.14 of TS 26.512: if the service is currently available as an MBS User Service the manifest request goes to the Media Server in the
+    // MBSTF Client, otherwise to the 5GMSd AS over M4d (case df4767aa0e95 of ProjectTrackers issue 134)
+
+    @Test
+    fun case_df4767aa0e95_theManifestRequestGoesToTheMbsClientWhenTheServiceIsActiveAndTheMbsClientHostsTheManifest() {
+        mbs.hosted = "http://127.0.0.1:8080/content/live/manifest.mpd"
+        controller.update(1, access())
+        assertEquals("http://127.0.0.1:8080/content/live/manifest.mpd", controller.manifestOf(1, "https://media.example/live/manifest.mpd"))
+        assertEquals(listOf("activate(com.example.service)", "manifestLocator(https://media.example/live/manifest.mpd)"), mbs.calls)
+    }
+
+    @Test
+    fun case_df4767aa0e95_theManifestRequestGoesToTheMediaAsWhenTheMbsClientDoesNotHostTheManifest() {
+        controller.update(1, access())
+        assertNull(controller.manifestOf(1, "https://media.example/live/manifest.mpd"))
+    }
+
+    @Test
+    fun case_df4767aa0e95_theManifestRequestGoesToTheMediaAsWhenTheServiceIsNotActive() {
+        mbs.hosted = "http://127.0.0.1:8080/content/live/manifest.mpd"
+        assertNull(controller.manifestOf(1, "https://media.example/live/manifest.mpd"))
+        mbs.accepts = false
+        controller.update(2, access())
+        assertNull(controller.manifestOf(2, "https://media.example/live/manifest.mpd"))
+        assertEquals(listOf("activate(com.example.service)"), mbs.calls)
+    }
+
+    @Test
+    fun case_df4767aa0e95_anMbsClientThatFailsOnTheManifestLeavesTheRequestToTheMediaAs() {
+        controller.update(1, access())
+        controller.client = {
+            object : MbsClient {
+                override fun activateUserService(externalServiceId: String) = true
+                override fun deactivateUserService(externalServiceId: String) {}
+                override fun manifestLocator(mediaEntryPointUrl: String): String? = throw IllegalStateException("gone")
+            }
+        }
+        assertNull(controller.manifestOf(1, "https://media.example/live/manifest.mpd"))
+    }
+
+    @Test
+    fun case_df4767aa0e95_theManifestOfTheMbsClientIsNotAskedForAfterTheSessionEnds() {
+        mbs.hosted = "http://127.0.0.1:8080/content/live/manifest.mpd"
+        controller.update(1, access())
+        controller.resetClientSession(1)
+        assertNull(controller.manifestOf(1, "https://media.example/live/manifest.mpd"))
     }
 }
