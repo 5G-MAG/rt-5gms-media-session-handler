@@ -320,6 +320,8 @@ class IncomingMessageHandler(
         var serviceAccessInformation: com.fivegmag.a5gmscommonlibrary.models.ServiceAccessInformation? = null
         var succeeded = false
         var mediaEntryPointUrl: String? = null
+        // the manifest of the MBMS Client when the Media Player is to take it from there (clause 5.10.2 of TS 26.501, step 12)
+        var notifiedEntryPointUrl: String? = null
 
         try {
             serviceAccessInformation = withContext(Dispatchers.IO) {
@@ -366,6 +368,11 @@ class IncomingMessageHandler(
                 withContext(Dispatchers.IO) { edgeController.discover(clientId, serviceAccessInformation, mediaEntryPointUrl) }
                 // clause 4.6.2.5 of TS 26.501: a service that is also distributed via eMBMS makes the Media Session Handler invoke the MBMS Client
                 mbmsController.update(clientId, serviceAccessInformation.streamingAccess)
+                // clause 4.13 of TS 26.512: the manifest request goes to the MBMS Client when the service is an MBMS User Service, otherwise to the 5GMSd AS over M4d
+                val mbmsManifest = withContext(Dispatchers.IO) { mbmsController.manifestOf(clientId, finalEntryPoints[0].contentType) }
+                val playbackEntryPoints = if (mbmsManifest == null) finalEntryPoints else
+                    ArrayList(finalEntryPoints).also { it[0] = it[0].copy(locator = mbmsManifest) }
+                notifiedEntryPointUrl = mbmsManifest
                 // clause 4.9.2.5 of TS 26.501: a service that is also distributed via MBS makes the Media Session Handler invoke the MBS Client
                 mbsController.update(clientId, serviceAccessInformation.streamingAccess)
                 val consumptionRequest =
@@ -379,7 +386,7 @@ class IncomingMessageHandler(
                 val mediaStreamingSessionIdentifier = utils.generateUuidToHexBinary()
                 val playbackRequest =
                     PlaybackRequest(
-                        finalEntryPoints,
+                        playbackEntryPoints,
                         consumptionRequest,
                         qoeMetricsRequests,
                         mediaStreamingSessionIdentifier,
@@ -426,7 +433,7 @@ class IncomingMessageHandler(
             mediaDeliverySessionId
         )
         if (succeeded) {
-            notification.putString(SessionHandlerBundleKeys.MEDIA_ENTRY_POINT_URL, mediaEntryPointUrl)
+            notification.putString(SessionHandlerBundleKeys.MEDIA_ENTRY_POINT_URL, notifiedEntryPointUrl ?: mediaEntryPointUrl)
             outgoingMessageHandler.sendNotification(
                 SessionHandlerEvents.Notification.SESSION_HANDLING_ACTIVATED,
                 notification,
@@ -806,6 +813,7 @@ class IncomingMessageHandler(
                 outgoingMessageHandler
             )
         consumptionReportingController.initialize()
+        configurationProperties.getProperty("mbmsStartTimeout")?.toLongOrNull()?.takeIf { it >= 0 }?.let { mbmsController.startTimeoutMillis = it }
         configurationProperties.getProperty("maxStoredReports")?.toIntOrNull()?.let { consumptionReportingController.maxStoredReports = it }
         configurationProperties.getProperty("reportRetrySeconds")?.toLongOrNull()?.let { consumptionReportingController.retryDefaultSeconds = it }
         qoeMetricsReportingController =

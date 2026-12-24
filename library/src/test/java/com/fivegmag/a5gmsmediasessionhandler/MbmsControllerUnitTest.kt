@@ -7,6 +7,7 @@ import com.fivegmag.a5gmsmediasessionhandler.controller.MbmsStreamingClient
 import com.fivegmag.a5gmsmediasessionhandler.controller.NoMbmsClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
 
@@ -301,5 +302,95 @@ class MbmsControllerUnitTest {
         controller.metrics(1, listOf("BufferLevel"), 1L)
         assertEquals(true, twice.await(5, java.util.concurrent.TimeUnit.SECONDS))
         controller.resetClientSession(1)
+    }
+
+    // ---- the manifest request goes to the MBMS Client when the service is an MBMS User Service, otherwise to the 5GMSd AS over M4d (clause 4.13 of TS 26.512)
+
+    private val dash = "application/dash+xml"
+    private val hls = "application/vnd.apple.mpegurl"
+
+    @Test
+    fun case_797f961b0fba_theManifestOfTheMbmsClientIsGivenOnceTheServiceIsActive() {
+        controller.update(1, access())
+        assertEquals("http://127.0.0.1/m.mpd", controller.manifestOf(1, dash))
+    }
+
+    @Test
+    fun case_797f961b0fba_theManifestIsOfTheMediaTypeOfTheEntryPoint() {
+        mbms.services = listOf(MbmsStreamingClient.StreamingServiceInfo("svc-1", "c", listOf(dash to "http://127.0.0.1/m.mpd", hls to "http://127.0.0.1/m.m3u8")))
+        controller.update(1, access())
+        assertEquals("http://127.0.0.1/m.m3u8", controller.manifestOf(1, hls))
+        assertEquals("http://127.0.0.1/m.m3u8", controller.manifestOf(1, "application/x-mpegURL"))
+        assertEquals("http://127.0.0.1/m.mpd", controller.manifestOf(1, "application/dash+xml; profiles=\"urn:mpeg:dash:profile:isoff-live:2011\""))
+        assertEquals("http://127.0.0.1/m.mpd", controller.manifestOf(1, null))
+    }
+
+    @Test
+    fun case_56ad684410a7_aMediaTypeThatTheMbmsClientDoesNotHostIsRequestedOverM4d() {
+        controller.update(1, access())
+        assertNull(controller.manifestOf(1, hls))
+    }
+
+    @Test
+    fun case_56ad684410a7_aServiceThatIsNotAnMbmsUserServiceIsRequestedOverM4d() {
+        assertNull(controller.manifestOf(1, dash)) // no invocation yet
+        controller.update(1, access(null))
+        assertNull(controller.manifestOf(1, dash)) // no announcement
+        controller.resetClientSession(1)
+        mbms.registerSucceeds = false
+        controller.update(1, access())
+        assertNull(controller.manifestOf(1, dash)) // no MBMS Client
+        controller.resetClientSession(1)
+        mbms.registerSucceeds = true
+        mbms.saValid = false
+        controller.update(1, access())
+        assertNull(controller.manifestOf(1, dash)) // announcement not accepted
+        controller.resetClientSession(1)
+        mbms.saValid = true
+        mbms.services = emptyList()
+        controller.update(1, access())
+        assertNull(controller.manifestOf(1, dash)) // announcement without a service
+    }
+
+    @Test
+    fun case_56ad684410a7_aServiceThatIsNotActiveYetIsWaitedForUntilTheTimeout() {
+        mbms.startsAtOnce = false
+        controller.startTimeoutMillis = 50
+        controller.update(1, access())
+        assertNull(controller.manifestOf(1, dash))
+        mbms.completeStart()
+        assertEquals("http://127.0.0.1/m.mpd", controller.manifestOf(1, dash))
+    }
+
+    @Test
+    fun case_797f961b0fba_theManifestIsGivenWhenTheServiceBecomesActiveWithinTheTimeout() {
+        mbms.startsAtOnce = false
+        controller.startTimeoutMillis = 5000
+        controller.update(1, access())
+        Thread { Thread.sleep(100); mbms.completeStart() }.start()
+        assertEquals("http://127.0.0.1/m.mpd", controller.manifestOf(1, dash))
+    }
+
+    @Test
+    fun case_56ad684410a7_aServiceThatFailsToStartIsNotWaitedForAnyLonger() {
+        mbms.startsAtOnce = false
+        controller.startTimeoutMillis = 60000
+        controller.update(1, access())
+        Thread { Thread.sleep(100); mbms.failStart("STREAMING_UNKNOWN_ERROR") }.start()
+        assertNull(controller.manifestOf(1, dash))
+    }
+
+    @Test
+    fun case_56ad684410a7_afterTheEndOfTheSessionTheRequestGoesToM4d() {
+        controller.update(1, access())
+        controller.resetClientSession(1)
+        assertNull(controller.manifestOf(1, dash))
+    }
+
+    @Test
+    fun case_56ad684410a7_aFormatWithoutAUrlGivesNoManifest() {
+        mbms.services = listOf(MbmsStreamingClient.StreamingServiceInfo("svc-1", "c", listOf(dash to " ")))
+        controller.update(1, access())
+        assertNull(controller.manifestOf(1, dash))
     }
 }

@@ -7,6 +7,8 @@ import okhttp3.Request
 import java.util.Timer
 import java.util.TimerTask
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -18,6 +20,12 @@ import java.util.concurrent.atomic.AtomicReference
  *
  * The UE is MBMS-capable when the MBMS Client accepts the registration: clause 6.3.2.3 of TS 26.347 has it answer that no MBMS Client is
  * available otherwise, and then the session goes on over M4d alone.
+ *
+ * The manifest (clause 4.13 of TS 26.512: "If the 5GMSd service is currently available as an MBMS User Service, the 5GMSd Client forwards the manifest
+ * request to the MBMS Client; otherwise, it forwards the request to the 5GMSd AS via reference point M4d."; step 12 of clause 5.10.2 of TS 26.501: the
+ * Media Session Handler provides the MPD URL to the Media Player): [manifestOf] gives the URL that the MBMS Client exposes for the service once it is
+ * ACTIVE, or null when the request is to go to the 5GMSd AS. It is asked once, when the session starts; the clause leaves the handling of a change
+ * during the session to the implementation (its NOTE), and a session that has started keeps its Media Entry Point.
  *
  * Metrics (clause 5.10.4 of TS 26.501, steps 8, 13 and 16, and clause 6.3.3.14 of TS 26.347): once the MBMS Client has the service ACTIVE the Media
  * Session Handler configures it for metrics collection with metricsCollection(), the parameters being the metrics of the client metrics reporting
@@ -46,6 +54,9 @@ class MbmsController {
     /** How long a retrieval of a report is waited for, in milliseconds (no clause gives one); the retrieval runs on a thread of its own so that it never blocks the caller on the network */
     var fetchTimeoutMillis = 3000L
 
+    /** How long the start of the service is waited for when the session starts, in milliseconds (no clause gives one); the MBMS Client answers asynchronously */
+    var startTimeoutMillis = 5000L
+
     private val httpClient by lazy { OkHttpClient() }
 
     private fun fetchOverHttp(url: String): String? =
@@ -60,6 +71,12 @@ class MbmsController {
         @Volatile var serviceId: String? = null
         @Volatile var ended = false
         @Volatile var active = false
+
+        /** The (media type, manifest URL) of the formats of the service that is started */
+        @Volatile var manifests: List<Pair<String, String>> = emptyList()
+
+        /** Counts down when it is known whether the service runs on the MBMS Client: it started, failed, was not accepted or the binding ended */
+        val settled = CountDownLatch(1)
 
         /** What the MBMS Client has been configured with by metricsCollection(true); null when it collects nothing */
         @Volatile var collecting: Wanted? = null
@@ -92,6 +109,7 @@ class MbmsController {
                 return
             }
             serviceId = service.serviceId
+            manifests = service.formats
             client().startStreamingService(service.serviceId)
         }
 
@@ -101,11 +119,13 @@ class MbmsController {
             Log.d(TAG, "The MBMS Client started the MBMS User Service $serviceId")
             if (ended) return
             active = true
+            settled.countDown()
             applyMetrics(this)
         }
 
         override fun streamingServiceError(serviceId: String, message: String) {
             Log.w(TAG, "The MBMS Client failed on the MBMS User Service $serviceId: $message")
+            if (!active) settled.countDown()
         }
     }
 
@@ -149,6 +169,26 @@ class MbmsController {
             binding?.takeIf { it.clientId == clientId }
         } ?: return
         applyMetrics(current)
+    }
+
+    /**
+     * The URL of the manifest that the MBMS Client hosts for the service of the client, for the media type [contentType] of the Media Entry Point (null:
+     * the first format), when the service is an MBMS User Service that the MBMS Client has ACTIVE; null when the manifest request is to go to the 5GMSd AS
+     * over M4d: no announcement, no MBMS Client, a service that failed or did not become active within [startTimeoutMillis], or no format of that type.
+     */
+    fun manifestOf(clientId: Int, contentType: String?): String? {
+        val current = synchronized(lock) { binding?.takeIf { it.clientId == clientId } } ?: return null
+        if (!current.settled.await(startTimeoutMillis, TimeUnit.MILLISECONDS)) return null
+        if (!current.active || current.ended) return null
+        val formats = current.manifests.filter { it.second.isNotBlank() }
+        val wanted = contentType?.let { mediaTypeOf(it) }
+        return (if (wanted == null) formats.firstOrNull() else formats.firstOrNull { mediaTypeOf(it.first) == wanted })?.second
+    }
+
+    /** The media type without parameters, with the two names of HLS (RFC 8216 has application/vnd.apple.mpegurl, application/x-mpegURL is in use) as one */
+    private fun mediaTypeOf(value: String): String {
+        val type = value.substringBefore(';').trim().lowercase()
+        return if (type == "application/x-mpegurl") "application/vnd.apple.mpegurl" else type
     }
 
     /** One poll of the endpoint of the MBMS Client for the client: a report that is not empty goes to [onReport] */
@@ -251,6 +291,7 @@ class MbmsController {
             binding = null
         }
         current.ended = true
+        current.settled.countDown()
         stopMetrics(current)
         try {
             current.serviceId?.let { client().stopStreamingService(it) }

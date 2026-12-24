@@ -42,6 +42,11 @@ class FakeMbmsClient : MbmsStreamingClient {
 
     private var pendingStart: String? = null
 
+    /** The MBMS Client reports that the service failed (clause 6.3.3.12) */
+    fun failStart(message: String) {
+        callback!!.streamingServiceError(pendingStart!!, message)
+    }
+
     fun completeStart() {
         callback!!.serviceStarted(pendingStart!!)
     }

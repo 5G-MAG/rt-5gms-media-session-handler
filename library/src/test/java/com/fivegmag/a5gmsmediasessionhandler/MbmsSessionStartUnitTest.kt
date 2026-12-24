@@ -10,12 +10,21 @@ import com.fivegmag.a5gmsmediasessionhandler.controller.QoeMetricsReportingContr
 import com.fivegmag.a5gmsmediasessionhandler.eventbus.ServiceAccessInformationUpdatedEvent
 import com.google.gson.Gson
 import com.fivegmag.a5gmsmediasessionhandler.controller.MbmsClients
+import com.fivegmag.a5gmsmediasessionhandler.controller.MbmsStreamingClient
 import com.fivegmag.a5gmsmediasessionhandler.controller.NoMbmsClient
 import com.fivegmag.a5gmsmediasessionhandler.models.ClientSessionData
 import com.fivegmag.a5gmsmediasessionhandler.network.IServiceAccessInformationApi
 import com.fivegmag.a5gmsmediasessionhandler.service.IncomingMessageHandler
 import com.fivegmag.a5gmsmediasessionhandler.service.OutgoingMessageHandler
+import android.os.Bundle
+import android.os.Parcelable
+import com.fivegmag.a5gmscommonlibrary.session.PlaybackRequest
+import io.mockk.Runs
+import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.mockkConstructor
+import io.mockk.unmockkConstructor
 import io.mockk.verify
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -58,6 +67,7 @@ class MbmsSessionStartUnitTest {
 
     @After
     fun stop() {
+        unmockkConstructor(Bundle::class)
         MbmsClients.current = NoMbmsClient
         handler.reset()
         af.close()
@@ -149,5 +159,39 @@ class MbmsSessionStartUnitTest {
         assertEquals("metricsCollection(true, [BufferLevel, HttpList])", mbms.calls.last())
         updateOfTheConfigurations(sai("""["BufferLevel","HttpList"]"""), sai(null))
         assertEquals("metricsCollection(false, [])", mbms.calls.last())
+    }
+
+    // ---- the manifest of the MBMS Client is the Media Entry Point that the Media Player gets (clause 4.13 of TS 26.512, clause 5.10.2 of TS 26.501 step 12)
+
+    /** What the Media Session Handler puts in the Bundles: the PlaybackRequest of TRIGGER_PLAYBACK and the strings of the notifications (the Bundle of the unit tests keeps nothing) */
+    private fun recordBundles(requests: ArrayList<PlaybackRequest>, strings: HashMap<String, String?>) {
+        mockkConstructor(Bundle::class)
+        every { anyConstructed<Bundle>().putParcelable(any(), any<Parcelable>()) } answers {
+            (secondArg<Parcelable>() as? PlaybackRequest)?.let { requests.add(it) }
+        }
+        every { anyConstructed<Bundle>().putString(any(), any()) } answers { strings[firstArg()] = secondArg() }
+    }
+
+    @Test
+    fun case_797f961b0fba_theMediaPlayerGetsTheManifestOfTheMbmsClient() {
+        val requests = ArrayList<PlaybackRequest>()
+        val strings = HashMap<String, String?>()
+        recordBundles(requests, strings)
+        mbms.services = listOf(MbmsStreamingClient.StreamingServiceInfo("svc-1", "class", listOf("application/vnd.apple.mpegurl" to "http://127.0.0.1/m.m3u8")))
+        MbmsClients.current = mbms
+        assertTrue(begin())
+        assertEquals(1, requests.size)
+        assertEquals(listOf("http://127.0.0.1/m.m3u8"), requests[0].entryPoints.map { it.locator })
+        assertEquals("http://127.0.0.1/m.m3u8", strings[com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerBundleKeys.MEDIA_ENTRY_POINT_URL])
+    }
+
+    @Test
+    fun case_56ad684410a7_withoutTheMbmsUserServiceTheManifestRequestGoesToTheMediaAsOverM4d() {
+        val requests = ArrayList<PlaybackRequest>()
+        val strings = HashMap<String, String?>()
+        recordBundles(requests, strings)
+        assertTrue(begin()) // no MBMS Client on the device
+        assertEquals(listOf("https://media.example/live/manifest.m3u8"), requests[0].entryPoints.map { it.locator })
+        assertEquals("https://media.example/live/manifest.m3u8", strings[com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerBundleKeys.MEDIA_ENTRY_POINT_URL])
     }
 }
