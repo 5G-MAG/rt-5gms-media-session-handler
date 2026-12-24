@@ -154,7 +154,8 @@ class QoeMetricsReportingController(
             return getQoeMetricsRequestsByClientMetricsReportingConfigurations(
                 ArrayList(serviceAccessInformation.clientMetricsReportingConfigurations!!.filter {
                     appliesTo(clientId, it, mediaEntryPointUrl) && drawnForCmcd(clientId, it)
-                })
+                }),
+                serviceAccessInformation.locationReporting
             )
         }
 
@@ -180,7 +181,8 @@ class QoeMetricsReportingController(
     }
 
     private fun getQoeMetricsRequestsByClientMetricsReportingConfigurations(
-        clientMetricsReportingConfigurations: ArrayList<ClientMetricsReportingConfiguration>
+        clientMetricsReportingConfigurations: ArrayList<ClientMetricsReportingConfiguration>,
+        locationReporting: Boolean
     ): ArrayList<QoeMetricsRequest> {
         val qoeMetricsRequests: ArrayList<QoeMetricsRequest> = ArrayList()
 
@@ -196,6 +198,7 @@ class QoeMetricsReportingController(
                 clientMetricsReportingConfiguration.reportingStartOffset,
                 clientMetricsReportingConfiguration.reportingDuration,
                 !clientMetricsReportingConfiguration.locationFilter.isNullOrEmpty(),
+                locationReporting,
             )
             qoeMetricsRequests.add(qoeMetricsRequest)
         }
@@ -635,12 +638,14 @@ class QoeMetricsReportingController(
                 clientMetricsReportingConfiguration.reportingInterval!! > 0
     }
 
-    private fun requestMetricsForSchemeFromClient(
-        clientId: Int,
-        clientMetricsReportingConfiguration: ClientMetricsReportingConfiguration
-    ) {
-        if (isCmcd(clientMetricsReportingConfiguration)) return
-
+    /**
+     * The request to the Media Stream Handler for the report of a configuration. locationReporting of the Service Access Information says that the
+     * UE location is populated in the QoE metrics reports (TS 26.510 V19.2.0 table 8.2.3.1-1).
+     */
+    internal fun metricsRequestOf(
+        clientMetricsReportingConfiguration: ClientMetricsReportingConfiguration,
+        serviceAccessInformation: ServiceAccessInformation?
+    ): QoeMetricsRequest {
         val qoeMetricsRequest =
             QoeMetricsRequest(
                 clientMetricsReportingConfiguration.scheme,
@@ -655,6 +660,20 @@ class QoeMetricsReportingController(
             clientMetricsReportingConfiguration.metricsReportingConfigurationId
         qoeMetricsRequest.positiveCrossingThresholds = clientMetricsReportingConfiguration.positiveCrossingThresholds
         qoeMetricsRequest.negativeCrossingThresholds = clientMetricsReportingConfiguration.negativeCrossingThresholds
+        qoeMetricsRequest.locationReporting = serviceAccessInformation?.locationReporting == true
+        return qoeMetricsRequest
+    }
+
+    private fun requestMetricsForSchemeFromClient(
+        clientId: Int,
+        clientMetricsReportingConfiguration: ClientMetricsReportingConfiguration
+    ) {
+        if (isCmcd(clientMetricsReportingConfiguration)) return
+
+        val qoeMetricsRequest = metricsRequestOf(
+            clientMetricsReportingConfiguration,
+            clientsSessionData[clientId]?.serviceAccessInformationSessionData?.serviceAccessInformation
+        )
         getQoeMetricsReportingSessionDataEntry(clientId, clientMetricsReportingConfiguration.metricsReportingConfigurationId)
             ?.reportRequested = true
         val bundle = Bundle()
