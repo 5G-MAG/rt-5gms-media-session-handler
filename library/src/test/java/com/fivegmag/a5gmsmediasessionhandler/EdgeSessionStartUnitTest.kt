@@ -1,20 +1,27 @@
 package com.fivegmag.a5gmsmediasessionhandler
 
+import android.os.Bundle
 import android.os.Handler
 import android.os.Messenger
+import android.os.Parcelable
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerMessageTypes
 import com.fivegmag.a5gmscommonlibrary.models.EntryPoint
 import com.fivegmag.a5gmscommonlibrary.models.ServiceListEntry
+import com.fivegmag.a5gmscommonlibrary.session.PlaybackRequest
 import com.fivegmag.a5gmsmediasessionhandler.models.ClientSessionData
 import com.fivegmag.a5gmsmediasessionhandler.network.IServiceAccessInformationApi
 import com.fivegmag.a5gmsmediasessionhandler.service.IncomingMessageHandler
 import com.fivegmag.a5gmsmediasessionhandler.service.OutgoingMessageHandler
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkConstructor
+import io.mockk.unmockkConstructor
 import io.mockk.verify
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -59,6 +66,7 @@ class EdgeSessionStartUnitTest {
 
     @After
     fun stop() {
+        unmockkConstructor(Bundle::class)
         handler.reset()
         af.close()
         ecs.close()
@@ -109,5 +117,35 @@ class EdgeSessionStartUnitTest {
         val deadline = System.currentTimeMillis() + 5000
         while (ees.requests.none { it.method == "DELETE" } && System.currentTimeMillis() < deadline) Thread.sleep(20)
         assertEquals("/eees-eecregistration/v1/registrations/ctx-1", ees.requests.single { it.method == "DELETE" }.path)
+    }
+
+    /** The PlaybackRequest that the Media Session Handler puts in the Bundle of TRIGGER_PLAYBACK (the Bundle of the unit tests keeps nothing) */
+    private fun recordPlaybackRequests(requests: ArrayList<PlaybackRequest>) {
+        mockkConstructor(Bundle::class)
+        every { anyConstructed<Bundle>().putParcelable(any(), any<Parcelable>()) } answers {
+            (secondArg<Parcelable>() as? PlaybackRequest)?.let { requests.add(it) }
+        }
+    }
+
+    // ProjectTrackers issue 149, case c984117586d2: the Media Stream Handler resolves the host name of the Media Entry Point to the selected EAS instance
+    @Test
+    fun case_c984117586d2_thePlaybackRequestCarriesTheRecordOfTheHostNameForTheSelectedEas() {
+        ees.answer("POST", "/eees-easdiscovery/v1/eas-profiles/request-discovery", EdgeServerDouble.Response(200, """{"discoveredEas": [{"eas": {"easId": "5gms-as", "endPt": {"ipv4Addrs": ["192.0.2.10"]}}}]}"""))
+        val requests = ArrayList<PlaybackRequest>()
+        recordPlaybackRequests(requests)
+        serviceAccessInformation(edge)
+        assertTrue(begin())
+        val record = requests.single().hostRecords!!.single()
+        assertEquals("media.example", record.hostName)
+        assertEquals(listOf("192.0.2.10"), record.addresses)
+    }
+
+    @Test
+    fun case_c984117586d2_aSessionWithoutEdgeResourcesGivesAPlaybackRequestWithoutRecords() {
+        val requests = ArrayList<PlaybackRequest>()
+        recordPlaybackRequests(requests)
+        serviceAccessInformation(null)
+        assertTrue(begin())
+        assertNull(requests.single().hostRecords)
     }
 }

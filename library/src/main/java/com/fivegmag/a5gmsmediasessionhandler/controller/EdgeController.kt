@@ -2,6 +2,7 @@ package com.fivegmag.a5gmsmediasessionhandler.controller
 
 import android.util.Log
 import com.fivegmag.a5gmscommonlibrary.models.ServiceAccessInformation
+import com.fivegmag.a5gmscommonlibrary.session.HostRecord
 import okhttp3.OkHttpClient
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -24,11 +25,13 @@ data class EdgeSelection(val eas: DiscoveredEas, val candidates: List<Discovered
  * - the registration is removed with the media delivery session; the first Edge Enabler Server that lists an instance is used.
  *
  * A failure of any step, or of a server, leaves the media delivery session as it is: the media is then delivered without edge resources. What
- * is selected is kept and offered by [selectionOf]; inserting a record for it into the DNS resolver of the UE (step 23) is not possible for an application.
+ * is selected is kept and offered by [selectionOf]. An application cannot insert a record into the DNS resolver of the UE (step 23), so [hostRecordsOf]
+ * gives the record that the Media Stream Handler resolves the host name of the Media Entry Point by (step 24).
  */
 class EdgeController(private var httpClient: OkHttpClient = OkHttpClient()) {
     companion object {
         const val TAG = "5GMS-EdgeController"
+        private val IPV4_LITERAL = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")
     }
 
 
@@ -72,6 +75,30 @@ class EdgeController(private var httpClient: OkHttpClient = OkHttpClient()) {
     private val selections = ConcurrentHashMap<Int, EdgeSelection>()
 
     fun selectionOf(clientId: Int): EdgeSelection? = selections[clientId]
+
+    /**
+     * The record that resolves the host name of the Media Entry Point to the addresses of the EAS instance that was selected for the client (steps 23 and
+     * 24 of clause 8.1 of TS 26.501): the addresses that the endpoint of the instance gives, IPv4 before IPv6; for an instance that is known by its fqdn, or
+     * by an apiRoot with a host name, the addresses that this name resolves to. Null when there is no selection, when the Media Entry Point has no host
+     * name (it has an IP address) or when no address is known: the host name then resolves as the system resolves it.
+     */
+    fun hostRecordsOf(clientId: Int, mediaEntryPointUrl: String): ArrayList<HostRecord>? {
+        val selection = selections[clientId] ?: return null
+        val host = hostOf(mediaEntryPointUrl) ?: return null
+        if (host.startsWith("[") || IPV4_LITERAL.matches(host)) return null
+        val endpoint = selection.eas.endPt ?: return null
+        val given = endpoint.ipv4Addrs.orEmpty() + endpoint.ipv6Addrs.orEmpty()
+        val name = endpoint.fqdn?.takeIf { it.isNotBlank() } ?: endpoint.uri?.let { hostOf(it) }
+        val addresses = given.ifEmpty { name?.let { flows()?.resolve(it).orEmpty() }.orEmpty() }
+        if (addresses.isEmpty()) return null
+        return arrayListOf(HostRecord(host, ArrayList(addresses)))
+    }
+
+    private fun hostOf(url: String): String? = try {
+        java.net.URI(url).host
+    } catch (_: java.net.URISyntaxException) {
+        null
+    }
 
     /** The registration of the client and its selection end when its media delivery session ends or is replaced */
     fun resetClientSession(clientId: Int) {

@@ -230,4 +230,57 @@ class EdgeControllerUnitTest {
         assertNotNull(controller.discover(1, sai(), url))
         assertEquals(listOf("POST", "POST", "DELETE", "POST", "POST"), ees.requests.map { it.method })
     }
+
+    // ---- step 24 (ProjectTrackers issue 149, case c984117586d2): the host name of the Media Entry Point resolves to the selected EAS instance
+
+    private fun easAt(endPt: String) = """{"eas": {"easId": "5gms-as", "endPt": $endPt, "provId": "provider-1"}, "lifeTime": "2027-01-01T00:00:00Z"}"""
+
+    private fun discoverWith(endPt: String, resolver: (String) -> List<String> = { emptyList() }) {
+        answerEcs(Triple("ees-1", ees, true))
+        answerRegistration(ees)
+        answerDiscovery(ees, easAt(endPt))
+        controller.flows = {
+            object : FlowEndpoints {
+                override fun ueIpv4Address(): String? = null
+                override fun resolve(domainName: String): List<String> = resolver(domainName)
+            }
+        }
+        assertNotNull(controller.discover(1, sai(), url))
+    }
+
+    @Test
+    fun case_c984117586d2_theHostNameOfTheMediaEntryPointResolvesToTheAddressesOfTheSelectedEas() {
+        discoverWith("""{"ipv4Addrs": ["192.0.2.10", "192.0.2.11"], "ipv6Addrs": ["2001:db8::10"]}""")
+        val record = controller.hostRecordsOf(1, url)!!.single()
+        assertEquals("media.example", record.hostName)
+        assertEquals(listOf("192.0.2.10", "192.0.2.11", "2001:db8::10"), record.addresses)
+    }
+
+    @Test
+    fun case_c984117586d2_anEasThatIsKnownByItsFqdnGivesTheAddressesThatTheFqdnResolvesTo() {
+        discoverWith("""{"fqdn": "eas1.example"}""") { if (it == "eas1.example") listOf("192.0.2.20") else emptyList() }
+        assertEquals(listOf("192.0.2.20"), controller.hostRecordsOf(1, url)!!.single().addresses)
+    }
+
+    @Test
+    fun case_c984117586d2_anEasWithoutAnyAddressGivesNoRecordAndTheSystemResolvesTheHostName() {
+        discoverWith("""{"fqdn": "eas1.example"}""")
+        assertNull(controller.hostRecordsOf(1, url))
+    }
+
+    @Test
+    fun case_c984117586d2_aMediaEntryPointWithoutAHostNameGivesNoRecord() {
+        discoverWith("""{"ipv4Addrs": ["192.0.2.10"]}""")
+        assertNull(controller.hostRecordsOf(1, "https://203.0.113.5/live/manifest.mpd"))
+        assertNull(controller.hostRecordsOf(1, "https://[2001:db8::5]/live/manifest.mpd"))
+        assertNull(controller.hostRecordsOf(1, "not a url"))
+    }
+
+    @Test
+    fun case_c984117586d2_aSessionWithoutASelectedEasGivesNoRecord() {
+        assertNull(controller.hostRecordsOf(1, url))
+        discoverWith("""{"ipv4Addrs": ["192.0.2.10"]}""")
+        controller.resetClientSession(1)
+        assertNull(controller.hostRecordsOf(1, url))
+    }
 }

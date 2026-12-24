@@ -396,7 +396,9 @@ class IncomingMessageHandler(
                         launch?.multipathMode,
                         launch?.clientDataReportingMode,
                         clientDataReporting.takeIf { it.isNotEmpty() }?.let { ArrayList(it) },
-                        reportingOfManifest?.context
+                        reportingOfManifest?.context,
+                        // step 24 of clause 8.1 of TS 26.501: the host name of the Media Entry Point resolves to the EAS instance that was selected
+                        edgeController.hostRecordsOf(clientId, mediaEntryPointUrl)
                     )
                 val responseBundle = Bundle()
                 responseBundle.putParcelable("playbackRequest", playbackRequest)
