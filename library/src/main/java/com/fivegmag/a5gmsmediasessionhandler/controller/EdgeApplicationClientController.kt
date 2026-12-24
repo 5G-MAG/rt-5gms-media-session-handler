@@ -172,6 +172,17 @@ class EdgeApplicationClientController(
         if (outcome is EdgeAcOutcome.Success) executeServices(request.subscriptionId!!)
     }
 
+    /** Eeec_Services_Unsubscribe (clause 8.14.4.5.4) */
+    fun handleServicesUnsubscribe(msg: Message) {
+        val clientId = ClientKey.of(msg)
+        val data: Bundle = msg.data
+        val answer = when (val outcome = clients.unsubscribe(clientId, data.getString(Keys.SUBSCRIPTION_ID), data.getString(Keys.SECURITY_CREDENTIALS))) {
+            is EdgeAcOutcome.Success -> mapOf<String, Any?>(SessionHandlerBundleKeys.SUCCEEDED to true)
+            is EdgeAcOutcome.Failure -> failure(outcome.cause)
+        }
+        reply(EdgeApplicationClientMessageTypes.SERVICES_UNSUBSCRIBE_REPLY, answer, replyTo(msg, clientId))
+    }
+
     /** Step 4 of the subscription procedures: the services run on a thread of their own, and what they find is notified */
     private fun executeServices(subscriptionId: String) {
         background(Runnable {

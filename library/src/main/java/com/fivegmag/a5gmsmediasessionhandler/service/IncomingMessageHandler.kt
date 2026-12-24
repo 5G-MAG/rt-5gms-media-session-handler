@@ -182,6 +182,8 @@ class IncomingMessageHandler(
 
                     EdgeApplicationClientMessageTypes.SERVICES_UPDATE_SUBSCRIPTION -> edgeApplicationClientController.handleServicesUpdateSubscription(msg)
 
+                    EdgeApplicationClientMessageTypes.SERVICES_UNSUBSCRIBE -> edgeApplicationClientController.handleServicesUnsubscribe(msg)
+
                     SessionHandlerMessageTypes.REPORT_QOE_METRICS -> handleReportQoeMetricsMessage(
                         msg
                     )

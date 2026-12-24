@@ -288,6 +288,18 @@ class EdgeApplicationClients(private val edge: EdgeController) {
         return EdgeAcOutcome.Success(ServicesSubscriptionUpdateResponse(confirmed))
     }
 
+    /**
+     * Eeec_Services_Unsubscribe (clause 8.14.2.5.5): the EEC checks the credentials, validates the request (the subscription has to be one of the
+     * client), ends the subscription and answers; the services of the subscription are not executed any more and the AC is not notified.
+     */
+    fun unsubscribe(owner: Int, subscriptionId: String?, securityCredentials: String?): EdgeAcOutcome<Unit> {
+        credentialsFailure(securityCredentials)?.let { return EdgeAcOutcome.Failure(it) }
+        val id = subscriptionId?.takeIf { it.isNotBlank() } ?: return EdgeAcOutcome.Failure("The subscription ID of the subscription is missing")
+        subscriptionOf(owner, id) ?: return EdgeAcOutcome.Failure("The EEC services subscription $id does not exist")
+        subscriptions.remove(id)
+        return EdgeAcOutcome.Success(Unit)
+    }
+
     /** The required EEC services that the EEC handles, in the order of the request, or the failure when the request has none of them or has no list */
     private fun handledServices(required: List<String>?): EdgeAcOutcome<List<String>> {
         if (required.isNullOrEmpty()) return EdgeAcOutcome.Failure("The required EEC services of the subscription are missing")
