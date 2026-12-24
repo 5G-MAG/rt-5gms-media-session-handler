@@ -10,6 +10,7 @@ import android.util.Log
 import com.fivegmag.a5gmscommonlibrary.helpers.ContentTypes
 import com.fivegmag.a5gmscommonlibrary.helpers.MediaPlayerMessageTypes
 import com.fivegmag.a5gmscommonlibrary.helpers.PlayerStates
+import com.fivegmag.a5gmscommonlibrary.helpers.ProvisioningSessionTypes
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerBundleKeys
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerEvents
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerMessageTypes
@@ -19,6 +20,7 @@ import com.fivegmag.a5gmscommonlibrary.models.RtcClientConfiguration
 import com.fivegmag.a5gmscommonlibrary.models.ServiceListEntry
 import com.fivegmag.a5gmscommonlibrary.models.StreamingAccess
 import com.fivegmag.a5gmscommonlibrary.session.PlaybackRequest
+import com.fivegmag.a5gmscommonlibrary.session.StreamingRequest
 import com.fivegmag.a5gmsmediasessionhandler.controller.ClientKey
 import com.fivegmag.a5gmsmediasessionhandler.controller.CivicLookup
 import com.fivegmag.a5gmsmediasessionhandler.controller.LocationFilter
@@ -346,6 +348,19 @@ class IncomingMessageHandler(
                 }
                 succeeded = true
             } else if (serviceAccessInformation != null && finalEntryPoints != null &&
+                serviceAccessInformation.provisioningSessionType == ProvisioningSessionTypes.MS_UPLINK &&
+                (launch == null || instantiateLaunchPolicy(clientId, launch, serviceListEntry, finalEntryPoints[0]))
+            ) {
+                // uplink media streaming: the Media Streamer is triggered, not the Media Player; there is no manifest to read, no MBMS or MBS service
+                // to invoke and no playback of which the Media Session Handler collects metrics
+                mediaEntryPointUrl = finalEntryPoints[0].locator
+                triggerMediaStreamer(clientId, serviceListEntry, serviceAccessInformation, finalEntryPoints, mediaDeliverySessionId, launch, responseMessenger)
+                serviceAccessInformation.notificationURL?.let {
+                    notificationChannelController.connect(clientId, it, serviceListEntry.externalServiceId)
+                }
+                succeeded = true
+            } else if (serviceAccessInformation != null && finalEntryPoints != null &&
+                serviceAccessInformation.provisioningSessionType != ProvisioningSessionTypes.MS_UPLINK &&
                 // clause 4.8.3.3 item 3: the Dynamic Policy of an implicit launch is instantiated before the Media Stream Handler
                 (launch == null || instantiateLaunchPolicy(clientId, launch, serviceListEntry, finalEntryPoints[0]))
             ) {
@@ -454,6 +469,36 @@ class IncomingMessageHandler(
             )
         }
         return succeeded
+    }
+
+    /**
+     * Upon successful session establishment the Media Session Handler triggers the Media Streamer to begin uplink media streaming (TS 26.512
+     * V19.3.0 clause 5.1), as it triggers the Media Player with the PlaybackRequest: the StreamingRequest has the Media Streamer Entries that the
+     * Service Access Information offers (or the one that the application named), the identifier of the media delivery session, the content
+     * identifier, the client metrics reporting configurations of the Service Access Information and the content delivery preferences of the 3GPP
+     * Service URL. The Media Streamer chooses the entry it can use. Implementation choice, text silent (the M7u API is for further study): the
+     * Media Session Handler collects no metrics of its own for the session, so nothing is initialised for the reporting of metrics.
+     */
+    private fun triggerMediaStreamer(
+        clientId: Int,
+        serviceListEntry: ServiceListEntry,
+        serviceAccessInformation: com.fivegmag.a5gmscommonlibrary.models.ServiceAccessInformation,
+        entryPoints: ArrayList<EntryPoint>,
+        mediaDeliverySessionId: String?,
+        launch: ImplicitLaunch?,
+        responseMessenger: Messenger?
+    ) {
+        val streamingRequest = StreamingRequest(
+            entryPoints,
+            checkNotNull(mediaDeliverySessionId) { "no media delivery session for client $clientId" },
+            serviceListEntry.name.ifEmpty { null },
+            qoeMetricsReportingController.getQoeMetricsRequests(clientId, serviceAccessInformation, entryPoints[0].locator),
+            launch?.deliveryProtocols,
+            launch?.multipathMode
+        )
+        val bundle = Bundle()
+        bundle.putParcelable(SessionHandlerBundleKeys.STREAMING_REQUEST, streamingRequest)
+        outgoingMessageHandler.sendMessage(SessionHandlerMessageTypes.TRIGGER_STREAMING, bundle, responseMessenger)
     }
 
     /** The metrics that the MBMS Client collects follow the client metrics reporting configurations in force (clause 5.10.4 of TS 26.501, steps 8 and 10) */
