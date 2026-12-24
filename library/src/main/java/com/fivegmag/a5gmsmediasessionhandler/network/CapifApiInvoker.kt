@@ -72,6 +72,20 @@ class CapifApiInvoker(
         /** The supported features of the CAPIF APIs that the Media Session Handler sends: none of the optional ones (TS 29.222 clause 7.8) */
         const val NO_FEATURES = "0"
 
+        /** The API invoker that the properties of the device configure; null when CAPIF is not supported at M5 (no capifApiRoot) */
+        fun fromProperties(properties: java.util.Properties): CapifApiInvoker? {
+            val apiRoot = properties.getProperty("capifApiRoot")?.trim()
+            if (apiRoot.isNullOrEmpty()) return null
+            return CapifApiInvoker(
+                CapifConfiguration(
+                    apiRoot = apiRoot,
+                    onboardingCredential = properties.getProperty("capifOnboardingCredential")?.trim()?.takeIf { it.isNotEmpty() },
+                    rootCaCertificatePem = properties.getProperty("capifRootCaCertificate")?.takeIf { it.isNotBlank() },
+                    notificationDestination = properties.getProperty("capifNotificationDestination")?.trim()?.takeIf { it.isNotEmpty() }
+                )
+            )
+        }
+
         /** The security method that the Media Session Handler offers and accepts: security method 3 of TS 33.122, TLS with OAuth token */
         const val SECURITY_METHOD_OAUTH = "OAUTH"
 
@@ -130,6 +144,10 @@ class CapifApiInvoker(
     @Synchronized
     fun onboard(): CapifOnboarding {
         onboarding?.let { return it }
+        // TS 33.122 clause 4.3: the transport over CAPIF-1e is protected by TLS; nothing is sent to a CAPIF core function without it
+        if (!configuration.apiRoot.trim().startsWith("https://", ignoreCase = true)) {
+            throw IOException("The apiRoot of the CAPIF core function is not an https URL: CAPIF-1e is protected by TLS")
+        }
         val destination = configuration.notificationDestination?.takeIf { it.isNotBlank() }
             ?: throw IOException("No notification destination is configured: the onboarding request cannot be made without one")
         val keyPair = keyPairSource()

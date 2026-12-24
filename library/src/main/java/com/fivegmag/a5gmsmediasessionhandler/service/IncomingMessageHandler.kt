@@ -45,6 +45,7 @@ import com.fivegmag.a5gmsmediasessionhandler.controller.SessionController
 import com.fivegmag.a5gmsmediasessionhandler.models.ClientSessionData
 import com.fivegmag.a5gmsmediasessionhandler.models.ManifestParameters
 import com.fivegmag.a5gmsmediasessionhandler.models.GeneralSessionStatus
+import com.fivegmag.a5gmsmediasessionhandler.network.CapifAuthorizationInterceptor
 import com.fivegmag.a5gmsmediasessionhandler.network.HeaderInterceptor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -74,9 +75,12 @@ class IncomingMessageHandler(
         .newBuilder()
         .addInterceptor(headerInterceptor)
         .build()
+    // the token of the CAPIF core function goes on the requests of M5 only (not on the manifest that the Media AS serves at M4)
+    private val capifAuthorization = CapifAuthorizationInterceptor()
+    private val m5HttpClient = okHttpClient.newBuilder().addInterceptor(capifAuthorization).build()
     private val retrofitBuilder = Retrofit.Builder()
         .addConverterFactory(GsonConverterFactory.create())
-        .client(okHttpClient)
+        .client(m5HttpClient)
     private lateinit var consumptionReportingController:
             ConsumptionReportingController
     private lateinit var qoeMetricsReportingController:
@@ -888,6 +892,7 @@ class IncomingMessageHandler(
         serviceAccessInformationController =
             ServiceAccessInformationController(clientsSessionData, retrofitBuilder)
         serviceAccessInformationController.initialize(configurationProperties)
+        capifAuthorization.invoker = serviceAccessInformationController.capifInvoker
         // a report that the Media AF refuses with 401 invalid_token is sent again once with a new access token (RFC 6750 clause 3.1)
         consumptionReportingController.renewAccessToken = { serviceAccessInformationController.renewAccessToken(it) }
         qoeMetricsReportingController.renewAccessToken = { serviceAccessInformationController.renewAccessToken(it) }
@@ -903,7 +908,7 @@ class IncomingMessageHandler(
         qoeMetricsReportingController.retrofitBuilderForNetwork = { network ->
             Retrofit.Builder()
                 .addConverterFactory(GsonConverterFactory.create())
-                .client(okHttpClient.newBuilder().socketFactory(network.socketFactory).build())
+                .client(m5HttpClient.newBuilder().socketFactory(network.socketFactory).build())
         }
         dynamicPolicyController = DynamicPolicyController(clientsSessionData, retrofitBuilder, outgoingMessageHandler)
         dynamicPolicyController.initialize()

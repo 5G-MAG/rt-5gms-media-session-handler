@@ -22,6 +22,19 @@
     <entry key="oauthClientId"></entry>
     <entry key="oauthClientSecret"></entry>
     <entry key="oauthScope"></entry>
+    <!-- CAPIF at M5 (TS 26.501 clause 4.11.2.3): when the apiRoot of the CAPIF core function is set (an https URL), the Media Session Handler is an
+         API invoker of the CAPIF. It onboards at the CAPIF core function (CAPIF-1e), discovers the Media AF, and presents the access token that the
+         CAPIF core function issues for it on every M5 request; the token of the client credentials above and the one that the application gave
+         are then not used at M5. Empty apiRoot: CAPIF is not supported at M5 and nothing changes. No clause says how the device learns these
+         four values (TS 33.122 leaves the enrolment information out of scope); they are properties of the device, set by its operator.
+         capifOnboardingCredential: the onboarding credential, sent as a Bearer token in the Authorization header of the onboarding request.
+         capifRootCaCertificate: the root CA certificate of the CAPIF core function in PEM; empty: the trust store of the platform.
+         capifNotificationDestination: the URI that the onboarding request carries as notification destination (it is mandatory in that request;
+         the Media Session Handler serves no notifications at it). -->
+    <entry key="capifApiRoot"></entry>
+    <entry key="capifOnboardingCredential"></entry>
+    <entry key="capifRootCaCertificate"></entry>
+    <entry key="capifNotificationDestination"></entry>
     <!-- The credentials of the Media Session Handler at the MQTT broker of the notification channel (TS 26.510 clause 10.2.1: "The MQTT broker
          shall use appropriate client authentication mechanisms, such as a token-based authentication mechanism (JWT) [51] to secure access
          to the notification channel."). The password is the token when the broker uses one. Empty: the client connects without credentials. -->

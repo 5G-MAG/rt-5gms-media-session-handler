@@ -14,6 +14,7 @@ import com.fivegmag.a5gmsmediasessionhandler.models.ClientSessionData
 import com.fivegmag.a5gmsmediasessionhandler.models.bearer
 import com.fivegmag.a5gmsmediasessionhandler.models.ServiceAccessInformationCacheKey
 import com.fivegmag.a5gmsmediasessionhandler.models.ServiceAccessInformationSessionData
+import com.fivegmag.a5gmsmediasessionhandler.network.CapifApiInvoker
 import com.fivegmag.a5gmsmediasessionhandler.network.HttpDate
 import com.fivegmag.a5gmsmediasessionhandler.network.IServiceAccessInformationApi
 import com.fivegmag.a5gmsmediasessionhandler.network.OAuthClientCredentials
@@ -71,6 +72,18 @@ class ServiceAccessInformationController(
     /** The client credentials of the Media Session Handler (TS 26.510 V19.2.0 clause 7.4.3); null when none are configured */
     var oAuthClient: OAuthClientCredentials? = null
 
+    /** The Media Session Handler as API invoker of the CAPIF; null when CAPIF is not supported at M5 */
+    var capifInvoker: CapifApiInvoker? = null
+
+    /**
+     * CAPIF is supported at M5: the access token that the CAPIF core function issues replaces the one of the client credentials of the
+     * properties (TS 26.501 clause 4.11.2.3), and the requests of M5 get it from [com.fivegmag.a5gmsmediasessionhandler.network.CapifAuthorizationInterceptor]
+     */
+    fun useCapif(invoker: CapifApiInvoker) {
+        capifInvoker = invoker
+        oAuthClient = null
+    }
+
     fun initialize(configurationProperties: Properties) {
         defaultServiceAccessInformationTimerInterval =
             configurationProperties.getProperty("defaultServiceAccessInformationTimerInterval")
@@ -86,6 +99,7 @@ class ServiceAccessInformationController(
                 configurationProperties.getProperty("oauthScope")?.trim()
             )
         }
+        CapifApiInvoker.fromProperties(configurationProperties)?.let { useCapif(it) }
     }
 
     /** The access token that the application gave stays the first choice; only without one is a token obtained with the client credentials */
