@@ -18,7 +18,9 @@ data class MediaPlayerNotificationRecord(
     /** AVAILABLE_MEDIA_CHANGED, BUFFER_EMPTY and BUFFER_LOADED: the media type ("video", "audio", "subtitle" or "all") */
     val mediaType: String? = null,
     /** AST_IN_FUTURE: the time before playback will start, in milliseconds */
-    val timeBeforePlaybackMs: Long? = null
+    val timeBeforePlaybackMs: Long? = null,
+    /** SERVICE_DESCRIPTION_VIOLATED: the parameters of the service description that are not met */
+    val unmetParameters: List<String>? = null
 )
 
 /**
@@ -42,7 +44,8 @@ object MediaPlayerNotifications {
             event, bundle.getString(SessionHandlerBundleKeys.MEDIA_DELIVERY_SESSION_IDENTIFIER), bundle.getString(SessionHandlerBundleKeys.ERROR_REASON), transport,
             bundle.getString(SessionHandlerBundleKeys.SERVICE_OPERATION_POINT_REFERENCE),
             bundle.getString(SessionHandlerBundleKeys.MEDIA_TYPE),
-            if (bundle.containsKey(SessionHandlerBundleKeys.TIME_BEFORE_PLAYBACK_MS)) bundle.getLong(SessionHandlerBundleKeys.TIME_BEFORE_PLAYBACK_MS) else null
+            if (bundle.containsKey(SessionHandlerBundleKeys.TIME_BEFORE_PLAYBACK_MS)) bundle.getLong(SessionHandlerBundleKeys.TIME_BEFORE_PLAYBACK_MS) else null,
+            bundle.getStringArrayList(SessionHandlerBundleKeys.UNMET_PARAMETERS)?.toList()
         )
     }
 

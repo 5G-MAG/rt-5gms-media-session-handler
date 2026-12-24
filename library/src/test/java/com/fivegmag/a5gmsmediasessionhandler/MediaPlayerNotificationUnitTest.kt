@@ -26,9 +26,10 @@ import org.junit.Test
 class MediaPlayerNotificationUnitTest {
     private fun bundle(
         event: String?, session: String?, reason: String? = null, components: List<String>? = null, protocol: String? = null, paths: Int? = null,
-        operationPoint: String? = null, mediaType: String? = null, timeBeforePlaybackMs: Long? = null
+        operationPoint: String? = null, mediaType: String? = null, timeBeforePlaybackMs: Long? = null, unmet: List<String>? = null
     ): Bundle {
         val bundle = mockk<Bundle>(relaxed = true)
+        every { bundle.getStringArrayList(SessionHandlerBundleKeys.UNMET_PARAMETERS) } returns unmet?.let { ArrayList(it) }
         every { bundle.getString(SessionHandlerBundleKeys.MEDIA_TYPE) } returns mediaType
         every { bundle.containsKey(SessionHandlerBundleKeys.TIME_BEFORE_PLAYBACK_MS) } returns (timeBeforePlaybackMs != null)
         every { bundle.getLong(SessionHandlerBundleKeys.TIME_BEFORE_PLAYBACK_MS) } returns (timeBeforePlaybackMs ?: 0L)
@@ -87,6 +88,14 @@ class MediaPlayerNotificationUnitTest {
         val session = ClientSessionData(Messenger(null as Handler?), mediaDeliverySessionId = "sid-1")
         assertTrue(MediaPlayerNotifications.record(session, ast))
         assertEquals(4500L, session.mediaPlayerNotifications["AST_IN_FUTURE"]!!.timeBeforePlaybackMs)
+    }
+
+    // Table 13.2.5-1: SERVICE_DESCRIPTION_VIOLATED has the parameters of the service description that are not met
+    @Test
+    fun case_fbf33b7a4eb4_theUnmetParametersOfAServiceDescriptionAreRead() {
+        val violated = MediaPlayerNotifications.parse(bundle("SERVICE_DESCRIPTION_VIOLATED", "sid-1", unmet = listOf("latency.max", "playbackRate.min")))!!
+        assertEquals(listOf("latency.max", "playbackRate.min"), violated.unmetParameters)
+        assertNull(MediaPlayerNotifications.parse(bundle("BUFFER_EMPTY", "sid-1", mediaType = "video"))!!.unmetParameters)
     }
 
     @Test
