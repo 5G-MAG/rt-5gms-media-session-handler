@@ -27,6 +27,19 @@ data class AcRegistrationRequest(
 /** The successful AC registration response (table 8.14.3.3-1) */
 data class AcRegistrationResponse(val registrationId: String, val allowedServices: List<String>, val expirationTime: String? = null)
 
+/** The AC registration update request (table 8.14.3.4-1): what the request does not carry stays as it was registered */
+data class AcRegistrationUpdateRequest(
+    val registrationId: String?,
+    val securityCredentials: String?,
+    val acProfile: String?,
+    val easCharacteristics: String?,
+    val requestedServices: List<String>?,
+    val ecsInformation: List<EcsConfigurationInformation>?
+)
+
+/** The successful AC registration update response (table 8.14.3.5-1) */
+data class AcRegistrationUpdateResponse(val allowedServices: List<String>, val expirationTime: String? = null)
+
 /** What the EEC holds for an AC registration: the information of the request, parsed */
 data class AcRegistration(
     val id: String,
@@ -67,16 +80,50 @@ class EdgeApplicationClients {
     /** Eeec_ACRegistration_Request (clause 8.14.2.2.2): the EEC checks the credentials, validates the request, registers what it carries and answers */
     fun register(owner: Int, request: AcRegistrationRequest): EdgeAcOutcome<AcRegistrationResponse> {
         credentialsFailure(request.securityCredentials)?.let { return EdgeAcOutcome.Failure(it) }
-        val profile = parseAcProfile(request.acProfile) ?: return EdgeAcOutcome.Failure(AC_PROFILE_INVALID)
-        val characteristics = if (request.easCharacteristics == null) null else
-            parseEasCharacteristics(request.easCharacteristics) ?: return EdgeAcOutcome.Failure(EAS_CHARACTERISTICS_INVALID)
-        servicesFailure(request.requestedServices)?.let { return EdgeAcOutcome.Failure(it) }
-        ecsInformationFailure(request.ecsInformation)?.let { return EdgeAcOutcome.Failure(it) }
+        if (request.acProfile == null) return EdgeAcOutcome.Failure(AC_PROFILE_INVALID)
+        val information = validate(request.acProfile, request.easCharacteristics, request.requestedServices, request.ecsInformation)
+        if (information is EdgeAcOutcome.Failure) return information
+        val (profile, characteristics) = (information as EdgeAcOutcome.Success).value
         val registration = AcRegistration(
-            UUID.randomUUID().toString(), owner, profile, characteristics, request.requestedServices.orEmpty(), request.ecsInformation.orEmpty()
+            UUID.randomUUID().toString(), owner, profile!!, characteristics, request.requestedServices.orEmpty(), request.ecsInformation.orEmpty()
         )
         registrations[registration.id] = registration
         return EdgeAcOutcome.Success(AcRegistrationResponse(registration.id, SUPPORTED_SERVICES))
+    }
+
+    /**
+     * Eeec_ACRegistration_Update (clause 8.14.2.2.3): the EEC checks the credentials, validates the request, replaces what the registration holds by
+     * the information that the request carries and answers with the services that the AC is authorized for. A request that is not valid changes nothing.
+     */
+    fun update(owner: Int, request: AcRegistrationUpdateRequest): EdgeAcOutcome<AcRegistrationUpdateResponse> {
+        credentialsFailure(request.securityCredentials)?.let { return EdgeAcOutcome.Failure(it) }
+        val id = request.registrationId?.takeIf { it.isNotBlank() } ?: return EdgeAcOutcome.Failure("The registration ID of the AC registration is missing")
+        val registration = registrationOf(owner, id) ?: return EdgeAcOutcome.Failure("The AC registration $id does not exist")
+        val information = validate(request.acProfile, request.easCharacteristics, request.requestedServices, request.ecsInformation)
+        if (information is EdgeAcOutcome.Failure) return information
+        val (profile, characteristics) = (information as EdgeAcOutcome.Success).value
+        registrations[id] = registration.copy(
+            acProfile = profile ?: registration.acProfile,
+            easCharacteristics = characteristics ?: registration.easCharacteristics,
+            requestedServices = request.requestedServices ?: registration.requestedServices,
+            ecsInformation = request.ecsInformation ?: registration.ecsInformation
+        )
+        return EdgeAcOutcome.Success(AcRegistrationUpdateResponse(SUPPORTED_SERVICES))
+    }
+
+    /** The information elements of a request, validated: the AC profile and the EAS characteristics parsed (null for one that the request does not carry) */
+    private fun validate(
+        acProfile: String?,
+        easCharacteristics: String?,
+        services: List<String>?,
+        ecs: List<EcsConfigurationInformation>?
+    ): EdgeAcOutcome<Pair<JsonObject?, JsonArray?>> {
+        val profile = if (acProfile == null) null else parseAcProfile(acProfile) ?: return EdgeAcOutcome.Failure(AC_PROFILE_INVALID)
+        val characteristics = if (easCharacteristics == null) null else
+            parseEasCharacteristics(easCharacteristics) ?: return EdgeAcOutcome.Failure(EAS_CHARACTERISTICS_INVALID)
+        servicesFailure(services)?.let { return EdgeAcOutcome.Failure(it) }
+        ecsInformationFailure(ecs)?.let { return EdgeAcOutcome.Failure(it) }
+        return EdgeAcOutcome.Success(Pair(profile, characteristics))
     }
 
     fun reset() = registrations.clear()

@@ -172,6 +172,8 @@ class IncomingMessageHandler(
 
                     EdgeApplicationClientMessageTypes.AC_REGISTRATION_REQUEST -> edgeApplicationClientController.handleAcRegistrationRequest(msg)
 
+                    EdgeApplicationClientMessageTypes.AC_REGISTRATION_UPDATE -> edgeApplicationClientController.handleAcRegistrationUpdate(msg)
+
                     SessionHandlerMessageTypes.REPORT_QOE_METRICS -> handleReportQoeMetricsMessage(
                         msg
                     )

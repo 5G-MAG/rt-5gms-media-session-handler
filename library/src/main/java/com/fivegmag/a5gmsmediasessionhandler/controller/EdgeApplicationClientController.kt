@@ -52,6 +52,30 @@ class EdgeApplicationClientController(
         reply(EdgeApplicationClientMessageTypes.AC_REGISTRATION_REQUEST_REPLY, answer, replyTo(msg, clientId))
     }
 
+    /** Eeec_ACRegistration_Update (clause 8.14.4.2.2) */
+    fun handleAcRegistrationUpdate(msg: Message) {
+        val clientId = ClientKey.of(msg)
+        val data: Bundle = msg.data
+        data.classLoader = EcsConfigurationInformation::class.java.classLoader
+        val request = AcRegistrationUpdateRequest(
+            data.getString(Keys.REGISTRATION_ID),
+            data.getString(Keys.SECURITY_CREDENTIALS),
+            data.getString(Keys.AC_PROFILE),
+            data.getString(Keys.EAS_CHARACTERISTICS),
+            data.getStringArrayList(Keys.REQUESTED_EEC_SERVICES),
+            data.getParcelableArrayList<EcsConfigurationInformation>(Keys.ECS_INFORMATION)
+        )
+        val answer = when (val outcome = clients.update(clientId, request)) {
+            is EdgeAcOutcome.Success -> mapOf(
+                SessionHandlerBundleKeys.SUCCEEDED to true,
+                Keys.ALLOWED_EEC_SERVICES to ArrayList(outcome.value.allowedServices),
+                Keys.EXPIRATION_TIME to outcome.value.expirationTime
+            )
+            is EdgeAcOutcome.Failure -> failure(outcome.cause)
+        }
+        reply(EdgeApplicationClientMessageTypes.AC_REGISTRATION_UPDATE_REPLY, answer, replyTo(msg, clientId))
+    }
+
     private fun failure(cause: String) = mapOf<String, Any?>(SessionHandlerBundleKeys.SUCCEEDED to false, Keys.CAUSE to cause)
 
     private fun replyTo(msg: Message, clientId: Int): Messenger? = msg.replyTo ?: clientsSessionData[clientId]?.messenger
