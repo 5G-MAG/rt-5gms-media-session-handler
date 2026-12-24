@@ -26,9 +26,12 @@ import org.junit.Test
 class MediaPlayerNotificationUnitTest {
     private fun bundle(
         event: String?, session: String?, reason: String? = null, components: List<String>? = null, protocol: String? = null, paths: Int? = null,
-        operationPoint: String? = null
+        operationPoint: String? = null, mediaType: String? = null, timeBeforePlaybackMs: Long? = null
     ): Bundle {
         val bundle = mockk<Bundle>(relaxed = true)
+        every { bundle.getString(SessionHandlerBundleKeys.MEDIA_TYPE) } returns mediaType
+        every { bundle.containsKey(SessionHandlerBundleKeys.TIME_BEFORE_PLAYBACK_MS) } returns (timeBeforePlaybackMs != null)
+        every { bundle.getLong(SessionHandlerBundleKeys.TIME_BEFORE_PLAYBACK_MS) } returns (timeBeforePlaybackMs ?: 0L)
         every { bundle.getString(SessionHandlerBundleKeys.SERVICE_OPERATION_POINT_REFERENCE) } returns operationPoint
         every { bundle.getString(SessionHandlerBundleKeys.EVENT) } returns event
         every { bundle.getString(SessionHandlerBundleKeys.MEDIA_DELIVERY_SESSION_IDENTIFIER) } returns session
@@ -70,6 +73,20 @@ class MediaPlayerNotificationUnitTest {
         assertTrue(MediaPlayerNotifications.record(session, notification))
         assertEquals("2", session.mediaPlayerNotifications["OPERATION_POINT_CHANGED"]!!.serviceOperationPointReference)
         assertNull(MediaPlayerNotifications.parse(bundle("OPERATION_POINT_CHANGED", "sid-1"))!!.serviceOperationPointReference)
+    }
+
+    // Table 13.2.5-1: AVAILABLE_MEDIA_CHANGED, BUFFER_EMPTY and BUFFER_LOADED have a media type, AST_IN_FUTURE the time before playback will start
+    @Test
+    fun case_fbf33b7a4eb4_theMediaTypeAndTheTimeBeforePlaybackStartsAreRead() {
+        val media = MediaPlayerNotifications.parse(bundle("BUFFER_EMPTY", "sid-1", mediaType = "video"))!!
+        assertEquals("video", media.mediaType)
+        assertNull(media.timeBeforePlaybackMs)
+        val ast = MediaPlayerNotifications.parse(bundle("AST_IN_FUTURE", "sid-1", timeBeforePlaybackMs = 4500L))!!
+        assertEquals(4500L, ast.timeBeforePlaybackMs)
+        assertNull(ast.mediaType)
+        val session = ClientSessionData(Messenger(null as Handler?), mediaDeliverySessionId = "sid-1")
+        assertTrue(MediaPlayerNotifications.record(session, ast))
+        assertEquals(4500L, session.mediaPlayerNotifications["AST_IN_FUTURE"]!!.timeBeforePlaybackMs)
     }
 
     @Test

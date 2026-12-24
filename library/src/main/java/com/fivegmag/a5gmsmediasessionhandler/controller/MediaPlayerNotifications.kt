@@ -14,7 +14,11 @@ data class MediaPlayerNotificationRecord(
     val errorReason: String?,
     val transportConnection: TransportConnectionInformation?,
     /** OPERATION_POINT_CHANGED: the external reference identifier of the Service Operation Point that is selected now (null: none) */
-    val serviceOperationPointReference: String? = null
+    val serviceOperationPointReference: String? = null,
+    /** AVAILABLE_MEDIA_CHANGED, BUFFER_EMPTY and BUFFER_LOADED: the media type ("video", "audio", "subtitle" or "all") */
+    val mediaType: String? = null,
+    /** AST_IN_FUTURE: the time before playback will start, in milliseconds */
+    val timeBeforePlaybackMs: Long? = null
 )
 
 /**
@@ -36,7 +40,9 @@ object MediaPlayerNotifications {
         } else null
         return MediaPlayerNotificationRecord(
             event, bundle.getString(SessionHandlerBundleKeys.MEDIA_DELIVERY_SESSION_IDENTIFIER), bundle.getString(SessionHandlerBundleKeys.ERROR_REASON), transport,
-            bundle.getString(SessionHandlerBundleKeys.SERVICE_OPERATION_POINT_REFERENCE)
+            bundle.getString(SessionHandlerBundleKeys.SERVICE_OPERATION_POINT_REFERENCE),
+            bundle.getString(SessionHandlerBundleKeys.MEDIA_TYPE),
+            if (bundle.containsKey(SessionHandlerBundleKeys.TIME_BEFORE_PLAYBACK_MS)) bundle.getLong(SessionHandlerBundleKeys.TIME_BEFORE_PLAYBACK_MS) else null
         )
     }
 
