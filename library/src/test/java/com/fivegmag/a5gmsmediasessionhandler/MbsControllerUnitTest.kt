@@ -1,0 +1,136 @@
+package com.fivegmag.a5gmsmediasessionhandler
+
+import com.fivegmag.a5gmscommonlibrary.models.StreamingAccess
+import com.fivegmag.a5gmsmediasessionhandler.controller.MbsClient
+import com.fivegmag.a5gmsmediasessionhandler.controller.MbsClients
+import com.fivegmag.a5gmsmediasessionhandler.controller.MbsController
+import com.fivegmag.a5gmsmediasessionhandler.controller.NoMbsClient
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Test
+
+/**
+ * The Media Session Handler invokes the MBS Client for a 5GMS service that is also distributed via MBS (clause 4.9.2.5 of TS 26.501: when the
+ * Service Access Information has the information and the UE is MBS-capable, the 5GMSd Client invokes the MBS Client; clause 5.5 of TS 26.502:
+ * the MBS-Aware Application activates and deactivates the MBS User Service Session at MBS-6 naming the service by its external service identifier;
+ * cases c37207744681, 849d31be8779 and 28584701be6f of ProjectTrackers issue 128, 3be70964fdcf of issue 270 and 36808f8c98d7 of issue 391).
+ */
+class MbsControllerUnitTest {
+    private class FakeMbsClient : MbsClient {
+        val calls = ArrayList<String>()
+        var accepts = true
+        var fails = false
+        override fun activateUserService(externalServiceId: String): Boolean {
+            calls.add("activate($externalServiceId)")
+            if (fails) throw IllegalStateException("the MBS Client is gone")
+            return accepts
+        }
+
+        override fun deactivateUserService(externalServiceId: String) {
+            calls.add("deactivate($externalServiceId)")
+        }
+    }
+
+    private val mbs = FakeMbsClient()
+    private val controller = MbsController().also { it.client = { mbs } }
+
+    private fun access(identifier: String? = "com.example.service") = StreamingAccess(arrayListOf(), mbsExternalServiceIdentifier = identifier)
+
+    @Test
+    fun theMbsClientIsAskedToActivateTheServiceOfTheExternalServiceIdentifier() {
+        controller.update(1, access())
+        assertEquals(listOf("activate(com.example.service)"), mbs.calls)
+    }
+
+    @Test
+    fun withoutAnIdentifierTheMbsClientIsNotInvoked() {
+        controller.update(1, access(null))
+        controller.update(1, null)
+        controller.update(1, access("  "))
+        controller.resetClientSession(1)
+        assertEquals(emptyList<String>(), mbs.calls)
+    }
+
+    @Test
+    fun aUeThatIsNotMbsCapableIsServedOverM4dAlone() {
+        mbs.accepts = false
+        controller.update(1, access())
+        controller.resetClientSession(1)
+        assertEquals(listOf("activate(com.example.service)"), mbs.calls)
+    }
+
+    @Test
+    fun theDefaultMbsClientRefusesTheActivation() {
+        assertSame(NoMbsClient, MbsClients.current)
+        assertFalse(NoMbsClient.activateUserService("com.example.service"))
+    }
+
+    @Test
+    fun anMbsClientThatFailsDoesNotStopTheSession() {
+        mbs.fails = true
+        controller.update(1, access())
+        controller.resetClientSession(1)
+        assertEquals(listOf("activate(com.example.service)"), mbs.calls)
+    }
+
+    @Test
+    fun theEndOfTheSessionDeactivatesTheService() {
+        controller.update(1, access())
+        controller.resetClientSession(1)
+        assertEquals(listOf("activate(com.example.service)", "deactivate(com.example.service)"), mbs.calls)
+        controller.resetClientSession(1)
+        assertEquals(2, mbs.calls.size)
+    }
+
+    @Test
+    fun anUnchangedIdentifierIsNotGivenAgain() {
+        controller.update(1, access())
+        controller.update(1, access())
+        assertEquals(1, mbs.calls.size)
+    }
+
+    // ---- dynamic provisioning (clause 5.12.5 of TS 26.501): the service is activated, replaced or deactivated as the identifier comes and goes
+
+    @Test
+    fun anIdentifierThatArrivesLaterActivatesTheService() {
+        controller.update(1, access(null))
+        controller.update(1, access())
+        assertEquals(listOf("activate(com.example.service)"), mbs.calls)
+    }
+
+    @Test
+    fun anIdentifierThatIsWithdrawnDeactivatesTheService() {
+        controller.update(1, access())
+        controller.update(1, access(null))
+        assertEquals(listOf("activate(com.example.service)", "deactivate(com.example.service)"), mbs.calls)
+    }
+
+    @Test
+    fun anIdentifierThatChangesDeactivatesTheOldServiceAndActivatesTheNewOne() {
+        controller.update(1, access())
+        controller.update(1, access("com.example.other"))
+        assertEquals(listOf("activate(com.example.service)", "deactivate(com.example.service)", "activate(com.example.other)"), mbs.calls)
+    }
+
+    // ---- sessions that name the same service share its activation
+
+    @Test
+    fun twoSessionsOfTheSameServiceActivateItOnceAndDeactivateItWithTheLast() {
+        controller.update(1, access())
+        controller.update(2, access())
+        assertEquals(listOf("activate(com.example.service)"), mbs.calls)
+        controller.resetClientSession(1)
+        assertEquals(1, mbs.calls.size)
+        controller.resetClientSession(2)
+        assertEquals(listOf("activate(com.example.service)", "deactivate(com.example.service)"), mbs.calls)
+    }
+
+    @Test
+    fun sessionsOfDifferentServicesActivateEachOfThem() {
+        controller.update(1, access())
+        controller.update(2, access("com.example.other"))
+        controller.reset()
+        assertEquals(setOf("activate(com.example.service)", "activate(com.example.other)", "deactivate(com.example.service)", "deactivate(com.example.other)"), mbs.calls.toSet())
+    }
+}
