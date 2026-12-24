@@ -1,5 +1,6 @@
 package com.fivegmag.a5gmsmediasessionhandler.controller
 
+import android.os.Messenger
 import com.fivegmag.a5gmscommonlibrary.helpers.EecServices
 import com.fivegmag.a5gmscommonlibrary.models.EcsConfigurationInformation
 import com.google.gson.JsonArray
@@ -44,6 +45,33 @@ data class EasDiscoveryRequest(val acProfile: String?, val securityCredentials: 
 /** The successful AC registration update response (table 8.14.3.5-1) */
 data class AcRegistrationUpdateResponse(val allowedServices: List<String>, val expirationTime: String? = null)
 
+/** The EEC services subscription request (table 8.14.3.12-1): the AC profile and the EAS characteristics as the application gave them */
+data class ServicesSubscriptionRequest(
+    val acProfile: String?,
+    val securityCredentials: String?,
+    val easCharacteristics: String?,
+    val requestedServices: List<String>?
+)
+
+/** The successful EEC services subscription response (table 8.14.3.13-1) */
+data class ServicesSubscriptionResponse(val subscriptionId: String, val confirmedServices: List<String>, val expirationTime: String? = null)
+
+/**
+ * What the EEC holds for an EEC services subscription: the information of the request, parsed. The notification details, which say how the EEC
+ * can notify the AC, are the Messenger of the AC.
+ */
+data class ServicesSubscription(
+    val id: String,
+    val owner: Int,
+    val acProfile: JsonObject,
+    val easCharacteristics: JsonArray?,
+    val confirmedServices: List<String>,
+    val notificationDetails: Messenger
+)
+
+/** The EEC services notification (table 8.14.3.14-1) about EAS discovery: the subscription ID and the EAS profiles with their lifetimes, as a JSON array */
+data class ServicesNotification(val subscriptionId: String, val notificationDetails: Messenger, val easProfiles: String)
+
 /** What the EEC holds for an AC registration: the information of the request, parsed */
 data class AcRegistration(
     val id: String,
@@ -66,7 +94,10 @@ data class AcRegistration(
  * - the EEC authorizes every AC for all the EEC services that it supports ([SUPPORTED_SERVICES]), whatever the AC required it to handle;
  * - a registration has no expiration time: the information element is optional, and the registration ends when the AC deregisters or its client
  *   unregisters from the Media Session Handler;
- * - the cause of a failure response is a text, because the clause gives no values for it.
+ * - the cause of a failure response is a text, because the clause gives no values for it;
+ * - the EEC services subscription is for the services that the EEC handles: a subscription that has none of them fails, and the response confirms the
+ *   ones that it handles; the subscription has no expiration time, and it ends when the AC unsubscribes or its client unregisters from the Media
+ *   Session Handler; the EEC executes the EAS discovery service when the subscription is created, and notifies the AC when that finds EAS.
  */
 class EdgeApplicationClients(private val edge: EdgeController) {
     companion object {
@@ -78,6 +109,7 @@ class EdgeApplicationClients(private val edge: EdgeController) {
     }
 
     private val registrations = ConcurrentHashMap<String, AcRegistration>()
+    private val subscriptions = ConcurrentHashMap<String, ServicesSubscription>()
     private val sequence = AtomicLong()
 
     /** The registration of the client with this identifier, or null when there is none or when another client made it */
@@ -148,20 +180,28 @@ class EdgeApplicationClients(private val edge: EdgeController) {
         if (information is EdgeAcOutcome.Failure) return information
         val (profile, characteristics) = (information as EdgeAcOutcome.Success).value
         val acId = profile!!.get("acId").asString
-        val registered = registrations.values.filter { it.owner == owner && it.acProfile.get("acId").asString == acId }.maxByOrNull { it.sequence }
+        val registered = registeredFor(owner, acId)
         val onlyTheAcId = profile.entrySet().all { it.key == "acId" } && characteristics == null
-        val effectiveProfile = if (onlyTheAcId && registered != null) registered.acProfile else profile
-        val effectiveCharacteristics = if (onlyTheAcId && registered != null) registered.easCharacteristics else characteristics
+        return if (onlyTheAcId && registered != null) discover(registered.acProfile, registered.easCharacteristics, registered)
+        else discover(profile, characteristics, registered)
+    }
+
+    /** The latest registration of the AC with this identity that the client made, which holds what the AC gave: its ECS information and its profile */
+    private fun registeredFor(owner: Int, acId: String): AcRegistration? =
+        registrations.values.filter { it.owner == owner && it.acProfile.get("acId").asString == acId }.maxByOrNull { it.sequence }
+
+    /** The EAS discovery for an AC profile and EAS characteristics: the ECS of the registration of the AC, if there is one, then the servers; the JSON array of the response */
+    private fun discover(profile: JsonObject, characteristics: JsonArray?, registered: AcRegistration?): EdgeAcOutcome<String> {
         val filter = JsonObject().apply {
             add("acChars", JsonArray().apply {
                 add(JsonObject().apply {
-                    add("acProf", JsonObject().apply { effectiveProfile.entrySet().filter { it.key != "prefEcsps" }.forEach { add(it.key, it.value) } })
+                    add("acProf", JsonObject().apply { profile.entrySet().filter { it.key != "prefEcsps" }.forEach { add(it.key, it.value) } })
                 })
             })
-            effectiveCharacteristics?.let { add("easChars", it) }
+            characteristics?.let { add("easChars", it) }
         }
         val ecsRoots = registered?.ecsInformation.orEmpty().map { apiRootOf(it) }
-        return when (val found = edge.discoverEasFor(ecsRoots, effectiveProfile, filter)) {
+        return when (val found = edge.discoverEasFor(ecsRoots, profile, filter)) {
             is EdgeAcOutcome.Failure -> found
             is EdgeAcOutcome.Success -> EdgeAcOutcome.Success(JsonArray().apply {
                 found.value.forEach { eas ->
@@ -174,6 +214,54 @@ class EdgeApplicationClients(private val edge: EdgeController) {
         }
     }
 
+    /** The subscription of the client with this identifier, or null when there is none or when another client made it */
+    fun subscriptionOf(owner: Int, subscriptionId: String): ServicesSubscription? = subscriptions[subscriptionId]?.takeIf { it.owner == owner }
+
+    fun subscriptionCount() = subscriptions.size
+
+    /**
+     * Eeec_Services_Subscribe (clause 8.14.2.5.2): the EEC checks the credentials, validates the request, creates the subscription and answers with
+     * its identifier and the services that it will handle. The notification details are where the EEC can notify the AC (null when there are none,
+     * which a request cannot do without).
+     */
+    fun subscribe(owner: Int, notificationDetails: Messenger?, request: ServicesSubscriptionRequest): EdgeAcOutcome<ServicesSubscriptionResponse> {
+        credentialsFailure(request.securityCredentials)?.let { return EdgeAcOutcome.Failure(it) }
+        if (request.acProfile == null) return EdgeAcOutcome.Failure(AC_PROFILE_INVALID)
+        val information = validate(request.acProfile, request.easCharacteristics, request.requestedServices, null)
+        if (information is EdgeAcOutcome.Failure) return information
+        val (profile, characteristics) = (information as EdgeAcOutcome.Success).value
+        val confirmed = when (val handled = handledServices(request.requestedServices)) {
+            is EdgeAcOutcome.Failure -> return handled
+            is EdgeAcOutcome.Success -> handled.value
+        }
+        if (notificationDetails == null) return EdgeAcOutcome.Failure("The notification details of the subscription are missing")
+        val subscription = ServicesSubscription(UUID.randomUUID().toString(), owner, profile!!, characteristics, confirmed, notificationDetails)
+        subscriptions[subscription.id] = subscription
+        return EdgeAcOutcome.Success(ServicesSubscriptionResponse(subscription.id, confirmed))
+    }
+
+    /** The required EEC services that the EEC handles, in the order of the request, or the failure when the request has none of them or has no list */
+    private fun handledServices(required: List<String>?): EdgeAcOutcome<List<String>> {
+        if (required.isNullOrEmpty()) return EdgeAcOutcome.Failure("The required EEC services of the subscription are missing")
+        val handled = required.filter { it in SUPPORTED_SERVICES }.distinct()
+        return if (handled.isEmpty()) EdgeAcOutcome.Failure("The EEC handles none of the required EEC services") else EdgeAcOutcome.Success(handled)
+    }
+
+    /**
+     * Step 4 of clause 8.14.2.5.2: the EEC executes the services of the subscription. The EAS discovery service asks the servers for the EAS of the AC
+     * profile and the EAS characteristics of the subscription, and the result is the notification (table 8.14.3.14-1) to send to the notification details
+     * of the subscription, or null when there is nothing to tell: the subscription has ended, or no EAS was found. Blocks on the network.
+     */
+    fun execute(subscriptionId: String): ServicesNotification? {
+        val subscription = subscriptions[subscriptionId] ?: return null
+        if (EecServices.EAS_DISCOVERY !in subscription.confirmedServices) return null
+        val registered = registeredFor(subscription.owner, subscription.acProfile.get("acId").asString)
+        val found = discover(subscription.acProfile, subscription.easCharacteristics, registered) as? EdgeAcOutcome.Success ?: return null
+        // the AC may have unsubscribed while the servers were asked
+        if (subscriptions[subscriptionId] == null) return null
+        return ServicesNotification(subscription.id, subscription.notificationDetails, found.value)
+    }
+
     /** The apiRoot of an ECS from its ECS address (a URI, an FQDN or an IP address): a URI as it is, otherwise the address with the https scheme */
     private fun apiRootOf(ecs: EcsConfigurationInformation): String {
         val address = ecs.ecsAddress.trim()
@@ -184,9 +272,10 @@ class EdgeApplicationClients(private val edge: EdgeController) {
         }
     }
 
-    /** A client that unregisters from the Media Session Handler leaves no AC registration behind */
+    /** A client that unregisters from the Media Session Handler leaves no AC registration and no subscription behind */
     fun unregisterClient(owner: Int) {
         registrations.values.removeAll { it.owner == owner }
+        subscriptions.values.removeAll { it.owner == owner }
     }
 
     /** The information elements of a request, validated: the AC profile and the EAS characteristics parsed (null for one that the request does not carry) */
@@ -204,7 +293,10 @@ class EdgeApplicationClients(private val edge: EdgeController) {
         return EdgeAcOutcome.Success(Pair(profile, characteristics))
     }
 
-    fun reset() = registrations.clear()
+    fun reset() {
+        registrations.clear()
+        subscriptions.clear()
+    }
 
     private fun credentialsFailure(credentials: String?): String? =
         if (credentials.isNullOrBlank()) "The security credentials of the AC are missing" else null

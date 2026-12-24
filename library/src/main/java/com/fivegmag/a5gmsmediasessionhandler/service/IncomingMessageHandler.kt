@@ -178,6 +178,8 @@ class IncomingMessageHandler(
 
                     EdgeApplicationClientMessageTypes.EAS_DISCOVERY_REQUEST -> edgeApplicationClientController.handleEasDiscoveryRequest(msg)
 
+                    EdgeApplicationClientMessageTypes.SERVICES_SUBSCRIBE -> edgeApplicationClientController.handleServicesSubscribe(msg)
+
                     SessionHandlerMessageTypes.REPORT_QOE_METRICS -> handleReportQoeMetricsMessage(
                         msg
                     )

@@ -115,6 +115,52 @@ class EdgeApplicationClientController(
         })
     }
 
+    /**
+     * Eeec_Services_Subscribe (clause 8.14.4.5.1): the response goes first; then the EEC executes the services on a thread of its own and sends the
+     * notification of Eeec_Services_Notify (clause 8.14.4.5.2) to the Messenger of the subscription. The notification details of the request are the
+     * Messenger that the message names in replyTo (the Messenger that the client registered with without one).
+     */
+    fun handleServicesSubscribe(msg: Message) {
+        val clientId = ClientKey.of(msg)
+        val data: Bundle = msg.data
+        val request = ServicesSubscriptionRequest(
+            data.getString(Keys.AC_PROFILE),
+            data.getString(Keys.SECURITY_CREDENTIALS),
+            data.getString(Keys.EAS_CHARACTERISTICS),
+            data.getStringArrayList(Keys.REQUESTED_EEC_SERVICES)
+        )
+        val replyTo = replyTo(msg, clientId)
+        val outcome = clients.subscribe(clientId, replyTo, request)
+        val answer = when (outcome) {
+            is EdgeAcOutcome.Success -> mapOf(
+                SessionHandlerBundleKeys.SUCCEEDED to true,
+                Keys.SUBSCRIPTION_ID to outcome.value.subscriptionId,
+                Keys.CONFIRMED_EEC_SERVICES to ArrayList(outcome.value.confirmedServices),
+                Keys.EXPIRATION_TIME to outcome.value.expirationTime
+            )
+            is EdgeAcOutcome.Failure -> failure(outcome.cause)
+        }
+        reply(EdgeApplicationClientMessageTypes.SERVICES_SUBSCRIBE_REPLY, answer, replyTo)
+        if (outcome is EdgeAcOutcome.Success) executeServices(outcome.value.subscriptionId)
+    }
+
+    /** Step 4 of the subscription procedures: the services run on a thread of their own, and what they find is notified */
+    private fun executeServices(subscriptionId: String) {
+        background(Runnable {
+            try {
+                clients.execute(subscriptionId)?.let { notification ->
+                    reply(
+                        EdgeApplicationClientMessageTypes.SERVICES_NOTIFY,
+                        mapOf(Keys.SUBSCRIPTION_ID to notification.subscriptionId, Keys.EAS_PROFILES to notification.easProfiles),
+                        notification.notificationDetails
+                    )
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "The EEC services of the subscription $subscriptionId failed: " + e.message)
+            }
+        })
+    }
+
     private fun failure(cause: String) = mapOf<String, Any?>(SessionHandlerBundleKeys.SUCCEEDED to false, Keys.CAUSE to cause)
 
     private fun replyTo(msg: Message, clientId: Int): Messenger? = msg.replyTo ?: clientsSessionData[clientId]?.messenger
