@@ -31,6 +31,8 @@ import com.fivegmag.a5gmsmediasessionhandler.controller.EdgeController
 import com.fivegmag.a5gmsmediasessionhandler.controller.DynamicPolicyController
 import com.fivegmag.a5gmsmediasessionhandler.controller.ImplicitLaunch
 import com.fivegmag.a5gmsmediasessionhandler.controller.MbmsController
+import com.fivegmag.a5gmsmediasessionhandler.controller.LocalApiMbsClient
+import com.fivegmag.a5gmsmediasessionhandler.controller.MbsClients
 import com.fivegmag.a5gmsmediasessionhandler.controller.MbsController
 import com.fivegmag.a5gmsmediasessionhandler.controller.InactivityWatch
 import com.fivegmag.a5gmsmediasessionhandler.controller.QoeMetricsReportingController
@@ -815,6 +817,8 @@ class IncomingMessageHandler(
                 outgoingMessageHandler
             )
         consumptionReportingController.initialize()
+        // the MBS Client of the device, reached through its local API (see LocalApiMbsClient); without the property the MBS Client is the one that the integrator installs
+        configurationProperties.getProperty("mbsClientLocalApi")?.trim()?.takeIf { it.isNotEmpty() }?.let { MbsClients.current = LocalApiMbsClient(it) }
         configurationProperties.getProperty("mbmsStartTimeout")?.toLongOrNull()?.takeIf { it >= 0 }?.let { mbmsController.startTimeoutMillis = it }
         configurationProperties.getProperty("maxStoredReports")?.toIntOrNull()?.let { consumptionReportingController.maxStoredReports = it }
         configurationProperties.getProperty("reportRetrySeconds")?.toLongOrNull()?.let { consumptionReportingController.retryDefaultSeconds = it }

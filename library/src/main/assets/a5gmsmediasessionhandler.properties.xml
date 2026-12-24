@@ -44,4 +44,9 @@
     <entry key="edgeConfigurationServer"></entry>
     <entry key="edgeEecId"></entry>
     <entry key="edgeRequestTimeout">5000</entry>
+    <!-- The MBS Client of the device (clause 4.9.2.5 of TS 26.501; clause 5.5 of TS 26.502, reference point MBS-6): the apiRoot of the local API that
+         the MBS Client of the 5G-MAG reference tools exposes to an MBS-Aware Application, for example http://127.0.0.1:8080. The Media Session Handler
+         activates the MBS User Service of a media delivery session by it and deactivates it when the session ends. Empty: the MBS Client that the
+         integrator of the device installs (none: the UE is not MBS-capable and the media is delivered over M4d alone). -->
+    <entry key="mbsClientLocalApi"></entry>
 </properties>
