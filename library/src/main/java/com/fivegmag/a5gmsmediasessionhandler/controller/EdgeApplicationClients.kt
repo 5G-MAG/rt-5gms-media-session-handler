@@ -57,6 +57,21 @@ data class ServicesSubscriptionRequest(
 data class ServicesSubscriptionResponse(val subscriptionId: String, val confirmedServices: List<String>, val expirationTime: String? = null)
 
 /**
+ * The EEC services subscription update request (table 8.14.3.15-1): what the request does not carry stays as it was subscribed. The EAS discovery
+ * filters are the EAS characteristics, and the preferred ECSP list is the one that the subscription request has in its AC profile.
+ */
+data class ServicesSubscriptionUpdateRequest(
+    val subscriptionId: String?,
+    val securityCredentials: String?,
+    val requestedServices: List<String>?,
+    val easCharacteristics: String?,
+    val preferredEcsps: List<String>?
+)
+
+/** The successful EEC services subscription update response (table 8.14.3.16-1) */
+data class ServicesSubscriptionUpdateResponse(val confirmedServices: List<String>, val expirationTime: String? = null)
+
+/**
  * What the EEC holds for an EEC services subscription: the information of the request, parsed. The notification details, which say how the EEC
  * can notify the AC, are the Messenger of the AC.
  */
@@ -238,6 +253,39 @@ class EdgeApplicationClients(private val edge: EdgeController) {
         val subscription = ServicesSubscription(UUID.randomUUID().toString(), owner, profile!!, characteristics, confirmed, notificationDetails)
         subscriptions[subscription.id] = subscription
         return EdgeAcOutcome.Success(ServicesSubscriptionResponse(subscription.id, confirmed))
+    }
+
+    /**
+     * Eeec_Services_UpdateSubscription (clause 8.14.2.5.4): the EEC checks the credentials, validates the request (the subscription has to be one of the
+     * client), updates the subscription and answers with the services that it will handle. The notification details of the update, when there are some,
+     * replace those of the subscription. A request that is not valid changes nothing.
+     */
+    fun updateSubscription(
+        owner: Int,
+        notificationDetails: Messenger?,
+        request: ServicesSubscriptionUpdateRequest
+    ): EdgeAcOutcome<ServicesSubscriptionUpdateResponse> {
+        credentialsFailure(request.securityCredentials)?.let { return EdgeAcOutcome.Failure(it) }
+        val id = request.subscriptionId?.takeIf { it.isNotBlank() } ?: return EdgeAcOutcome.Failure("The subscription ID of the subscription is missing")
+        val subscription = subscriptionOf(owner, id) ?: return EdgeAcOutcome.Failure("The EEC services subscription $id does not exist")
+        val information = validate(null, request.easCharacteristics, request.requestedServices, null)
+        if (information is EdgeAcOutcome.Failure) return information
+        val characteristics = (information as EdgeAcOutcome.Success).value.second
+        if (request.preferredEcsps?.any { it.isBlank() } == true) return EdgeAcOutcome.Failure("The preferred ECSP list has an identifier that is empty")
+        val confirmed = if (request.requestedServices == null) subscription.confirmedServices else when (val handled = handledServices(request.requestedServices)) {
+            is EdgeAcOutcome.Failure -> return handled
+            is EdgeAcOutcome.Success -> handled.value
+        }
+        val profile = request.preferredEcsps?.let { list ->
+            subscription.acProfile.deepCopy().apply { add("prefEcsps", JsonArray().apply { list.forEach { add(it) } }) }
+        } ?: subscription.acProfile
+        subscriptions[id] = subscription.copy(
+            acProfile = profile,
+            easCharacteristics = characteristics ?: subscription.easCharacteristics,
+            confirmedServices = confirmed,
+            notificationDetails = notificationDetails ?: subscription.notificationDetails
+        )
+        return EdgeAcOutcome.Success(ServicesSubscriptionUpdateResponse(confirmed))
     }
 
     /** The required EEC services that the EEC handles, in the order of the request, or the failure when the request has none of them or has no list */

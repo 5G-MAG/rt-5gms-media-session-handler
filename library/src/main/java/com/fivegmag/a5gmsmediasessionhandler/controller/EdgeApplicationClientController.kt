@@ -144,6 +144,34 @@ class EdgeApplicationClientController(
         if (outcome is EdgeAcOutcome.Success) executeServices(outcome.value.subscriptionId)
     }
 
+    /**
+     * Eeec_Services_UpdateSubscription (clause 8.14.4.5.3): the response goes first, then the EEC executes the services again. The Messenger that the
+     * message names in replyTo is also the updated notification details; a message without one leaves the details as they were.
+     */
+    fun handleServicesUpdateSubscription(msg: Message) {
+        val clientId = ClientKey.of(msg)
+        val data: Bundle = msg.data
+        val request = ServicesSubscriptionUpdateRequest(
+            data.getString(Keys.SUBSCRIPTION_ID),
+            data.getString(Keys.SECURITY_CREDENTIALS),
+            data.getStringArrayList(Keys.REQUESTED_EEC_SERVICES),
+            data.getString(Keys.EAS_CHARACTERISTICS),
+            data.getStringArrayList(Keys.PREFERRED_ECSP_LIST)
+        )
+        val outcome = clients.updateSubscription(clientId, msg.replyTo, request)
+        val answer = when (outcome) {
+            is EdgeAcOutcome.Success -> mapOf(
+                SessionHandlerBundleKeys.SUCCEEDED to true,
+                Keys.SUBSCRIPTION_ID to request.subscriptionId,
+                Keys.CONFIRMED_EEC_SERVICES to ArrayList(outcome.value.confirmedServices),
+                Keys.EXPIRATION_TIME to outcome.value.expirationTime
+            )
+            is EdgeAcOutcome.Failure -> failure(outcome.cause)
+        }
+        reply(EdgeApplicationClientMessageTypes.SERVICES_UPDATE_SUBSCRIPTION_REPLY, answer, replyTo(msg, clientId))
+        if (outcome is EdgeAcOutcome.Success) executeServices(request.subscriptionId!!)
+    }
+
     /** Step 4 of the subscription procedures: the services run on a thread of their own, and what they find is notified */
     private fun executeServices(subscriptionId: String) {
         background(Runnable {
