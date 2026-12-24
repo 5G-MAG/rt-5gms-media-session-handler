@@ -1,5 +1,7 @@
 package com.fivegmag.a5gmsmediasessionhandler.network
 
+import com.google.gson.annotations.SerializedName
+
 /**
  * The data types of the CAPIF APIs that the Media Session Handler uses as API invoker (TS 29.222 V19.8.0), reduced to the attributes that it
  * sends or reads. Attribute names are those of the clauses 8.1, 8.2, 8.4, 8.5 and 9.1.
@@ -70,3 +72,17 @@ data class CapifServiceSecurity(
 
 /** Clause 9.1.4.2.2 */
 data class CapifCheckAuthenticationReq(val apiInvokerId: String, val supportedFeatures: String)
+
+/** Clause 8.5.4.2.7: the attribute names are those of RFC 6749 clause 5.1 (NOTE 2 there) */
+data class CapifAccessTokenRsp(
+    @SerializedName("access_token") val accessToken: String? = null,
+    @SerializedName("token_type") val tokenType: String? = null,
+    @SerializedName("expires_in") val expiresIn: Long? = null,
+    val scope: String? = null
+)
+
+/** Clause 8.5.4.2.9: the error of RFC 6749 clause 5.2 */
+data class CapifAccessTokenErr(
+    val error: String? = null,
+    @SerializedName("error_description") val errorDescription: String? = null
+)

@@ -26,6 +26,14 @@ class MediaAfDouble : AutoCloseable {
     /** The base URL of the Service Access Information's serverAddresses form */
     val baseUrl: String get() = "http://127.0.0.1:${server.address.port}/3gpp-maf-session-handling/v1/"
 
+    /** The apiRoot of the Media AF, which is also the apiRoot of its AEF_Security_API */
+    val apiRoot: String get() = "http://127.0.0.1:${server.address.port}"
+
+    /** Answers the requests of the method and of the whole path (an API of the same AF other than Maf_SessionHandling) */
+    fun answerPath(method: String, path: String, response: Response) {
+        responses["$method $path"] = response
+    }
+
     fun answer(method: String, pathSuffix: String, response: Response) {
         responses["$method /3gpp-maf-session-handling/v1/$pathSuffix"] = response
     }

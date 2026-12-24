@@ -11,8 +11,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * A test double for the CAPIF core function at CAPIF-1e: a local HTTPS server (server certificate of the fixtures; a client certificate is
- * asked for and reported, not required) that records the requests it receives and answers each with the response that the test has prepared
- * for the method and path. It answers nothing else. It exists only in the tests, and the API invoker is tested against it only.
+ * asked for and reported) that records the requests it receives and answers each with the response that the test has prepared for the method
+ * and path. It refuses with 401 every request without a client certificate, except the onboarding (TS 29.222 clause 10.2). It answers nothing else. It exists only in the tests, and the API invoker is tested against it only.
  */
 class CapifCoreDouble : AutoCloseable {
     data class Request(
@@ -29,6 +29,10 @@ class CapifCoreDouble : AutoCloseable {
     }
 
     data class Response(val code: Int, val body: String? = null, val location: String? = null, val contentType: String = "application/json")
+
+    companion object {
+        const val ONBOARDING_PATH = "/api-invoker-management/v1/onboardedInvokers"
+    }
 
     val requests = CopyOnWriteArrayList<Request>()
     private val responses = HashMap<String, Response>()
@@ -71,7 +75,12 @@ class CapifCoreDouble : AutoCloseable {
         val target = exchange.requestURI.rawPath + (exchange.requestURI.rawQuery?.let { "?$it" } ?: "")
         requests.add(Request(exchange.requestMethod, target, exchange.requestHeaders.getFirst("Authorization"), exchange.requestHeaders.getFirst("Content-Type"), body, cn))
         val key = "${exchange.requestMethod} ${exchange.requestURI.path}"
-        val response = synchronized(responses) { once[key]?.pollFirst() ?: responses[key] } ?: Response(404)
+        // TS 29.222 clause 10.2: for the rest of the CAPIF APIs the TLS connection is established with certificate based mutual authentication
+        val response = if (cn == null && exchange.requestURI.path != ONBOARDING_PATH) {
+            Response(401, "{\"title\":\"Unauthorized\",\"detail\":\"a client certificate is required\"}", contentType = "application/problem+json")
+        } else {
+            synchronized(responses) { once[key]?.pollFirst() ?: responses[key] } ?: Response(404)
+        }
         response.location?.let { exchange.responseHeaders.add("Location", it) }
         val bytes = (response.body ?: "").toByteArray()
         if (response.body != null) exchange.responseHeaders.add("Content-Type", response.contentType)
