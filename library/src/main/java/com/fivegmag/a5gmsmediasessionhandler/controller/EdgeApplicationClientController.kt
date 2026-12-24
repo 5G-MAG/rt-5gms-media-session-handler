@@ -115,6 +115,23 @@ class EdgeApplicationClientController(
         })
     }
 
+    /** Eeec_ACRTrigger_Request (clause 8.14.4.4.1) */
+    fun handleAcrTriggerRequest(msg: Message) {
+        val clientId = ClientKey.of(msg)
+        val data: Bundle = msg.data
+        val request = AcrTriggerRequest(
+            data.getString(Keys.AC_PROFILE),
+            data.getString(Keys.SECURITY_CREDENTIALS),
+            data.getString(Keys.REQUESTED_ACR_ACTION),
+            data.getString(Keys.S_EAS_INFORMATION)
+        )
+        val answer = when (val outcome = clients.triggerAcr(clientId, request)) {
+            is EdgeAcOutcome.Success -> mapOf<String, Any?>(SessionHandlerBundleKeys.SUCCEEDED to true)
+            is EdgeAcOutcome.Failure -> failure(outcome.cause)
+        }
+        reply(EdgeApplicationClientMessageTypes.ACR_TRIGGER_REQUEST_REPLY, answer, replyTo(msg, clientId))
+    }
+
     /**
      * Eeec_Services_Subscribe (clause 8.14.4.5.1): the response goes first; then the EEC executes the services on a thread of its own and sends the
      * notification of Eeec_Services_Notify (clause 8.14.4.5.2) to the Messenger of the subscription. The notification details of the request are the

@@ -1,6 +1,7 @@
 package com.fivegmag.a5gmsmediasessionhandler.controller
 
 import android.os.Messenger
+import com.fivegmag.a5gmscommonlibrary.helpers.AcrActions
 import com.fivegmag.a5gmscommonlibrary.helpers.EecServices
 import com.fivegmag.a5gmscommonlibrary.models.EcsConfigurationInformation
 import com.google.gson.JsonArray
@@ -52,6 +53,9 @@ data class ServicesSubscriptionRequest(
     val easCharacteristics: String?,
     val requestedServices: List<String>?
 )
+
+/** The ACR trigger request (table 8.14.3.10-1): the AC profile as the application gave it, the requested ACR action and the identifier of the S-EAS */
+data class AcrTriggerRequest(val acProfile: String?, val securityCredentials: String?, val requestedAction: String?, val sEasInformation: String?)
 
 /** The successful EEC services subscription response (table 8.14.3.13-1) */
 data class ServicesSubscriptionResponse(val subscriptionId: String, val confirmedServices: List<String>, val expirationTime: String? = null)
@@ -298,6 +302,24 @@ class EdgeApplicationClients(private val edge: EdgeController) {
         subscriptionOf(owner, id) ?: return EdgeAcOutcome.Failure("The EEC services subscription $id does not exist")
         subscriptions.remove(id)
         return EdgeAcOutcome.Success(Unit)
+    }
+
+    /**
+     * Eeec_ACRTrigger_Request (clause 8.14.2.4): the EEC checks the credentials and validates the request, which has the AC profile, the requested
+     * ACR action (ACR detection or ACR initiation) and the identifier of the S-EAS. The pre-condition of the procedure is that the AC has subscribed
+     * for ACR notifications. The EEC does not handle the ACR service ([SUPPORTED_SERVICES]), so no subscription confirms it and the pre-condition does
+     * not hold for any AC: the answer to a valid request is the failure response, with that cause (the specification is silent on the case that the
+     * pre-condition does not hold).
+     */
+    fun triggerAcr(owner: Int, request: AcrTriggerRequest): EdgeAcOutcome<Unit> {
+        credentialsFailure(request.securityCredentials)?.let { return EdgeAcOutcome.Failure(it) }
+        if (request.acProfile == null) return EdgeAcOutcome.Failure(AC_PROFILE_INVALID)
+        val information = validate(request.acProfile, null, null, null)
+        if (information is EdgeAcOutcome.Failure) return information
+        if (request.requestedAction != AcrActions.ACR_DETECTION && request.requestedAction != AcrActions.ACR_INITIATION)
+            return EdgeAcOutcome.Failure("The requested ACR action is missing or is neither ACR detection nor ACR initiation")
+        if (request.sEasInformation.isNullOrBlank()) return EdgeAcOutcome.Failure("The S-EAS information of the ACR trigger request is missing")
+        return EdgeAcOutcome.Failure("The AC has not subscribed for ACR notifications")
     }
 
     /** The required EEC services that the EEC handles, in the order of the request, or the failure when the request has none of them or has no list */
