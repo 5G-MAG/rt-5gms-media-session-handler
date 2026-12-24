@@ -174,6 +174,8 @@ class IncomingMessageHandler(
 
                     EdgeApplicationClientMessageTypes.AC_REGISTRATION_UPDATE -> edgeApplicationClientController.handleAcRegistrationUpdate(msg)
 
+                    EdgeApplicationClientMessageTypes.AC_REGISTRATION_DEREGISTER -> edgeApplicationClientController.handleAcRegistrationDeregister(msg)
+
                     SessionHandlerMessageTypes.REPORT_QOE_METRICS -> handleReportQoeMetricsMessage(
                         msg
                     )
@@ -193,6 +195,7 @@ class IncomingMessageHandler(
     private fun handleUnregisterClient(msg: Message) {
         val clientId = ClientKey.of(msg)
         resetClientSession(clientId)
+        edgeApplicationClientController.unregisterClient(clientId)
         sessionController.unregisterClient(clientId)
     }
 

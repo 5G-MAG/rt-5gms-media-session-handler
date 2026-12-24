@@ -111,6 +111,23 @@ class EdgeApplicationClients {
         return EdgeAcOutcome.Success(AcRegistrationUpdateResponse(SUPPORTED_SERVICES))
     }
 
+    /**
+     * Eeec_ACRegistration_Deregister (clause 8.14.2.2.4): the EEC checks the credentials, validates the request (the registration has to be one of
+     * the client), deregisters the AC and answers
+     */
+    fun deregister(owner: Int, registrationId: String?, securityCredentials: String?): EdgeAcOutcome<Unit> {
+        credentialsFailure(securityCredentials)?.let { return EdgeAcOutcome.Failure(it) }
+        val id = registrationId?.takeIf { it.isNotBlank() } ?: return EdgeAcOutcome.Failure("The registration ID of the AC registration is missing")
+        registrationOf(owner, id) ?: return EdgeAcOutcome.Failure("The AC registration $id does not exist")
+        registrations.remove(id)
+        return EdgeAcOutcome.Success(Unit)
+    }
+
+    /** A client that unregisters from the Media Session Handler leaves no AC registration behind */
+    fun unregisterClient(owner: Int) {
+        registrations.values.removeAll { it.owner == owner }
+    }
+
     /** The information elements of a request, validated: the AC profile and the EAS characteristics parsed (null for one that the request does not carry) */
     private fun validate(
         acProfile: String?,

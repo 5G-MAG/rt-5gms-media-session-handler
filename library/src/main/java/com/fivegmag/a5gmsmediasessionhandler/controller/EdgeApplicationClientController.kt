@@ -76,6 +76,17 @@ class EdgeApplicationClientController(
         reply(EdgeApplicationClientMessageTypes.AC_REGISTRATION_UPDATE_REPLY, answer, replyTo(msg, clientId))
     }
 
+    /** Eeec_ACRegistration_Deregister (clause 8.14.4.2.3) */
+    fun handleAcRegistrationDeregister(msg: Message) {
+        val clientId = ClientKey.of(msg)
+        val data: Bundle = msg.data
+        val answer = when (val outcome = clients.deregister(clientId, data.getString(Keys.REGISTRATION_ID), data.getString(Keys.SECURITY_CREDENTIALS))) {
+            is EdgeAcOutcome.Success -> mapOf<String, Any?>(SessionHandlerBundleKeys.SUCCEEDED to true)
+            is EdgeAcOutcome.Failure -> failure(outcome.cause)
+        }
+        reply(EdgeApplicationClientMessageTypes.AC_REGISTRATION_DEREGISTER_REPLY, answer, replyTo(msg, clientId))
+    }
+
     private fun failure(cause: String) = mapOf<String, Any?>(SessionHandlerBundleKeys.SUCCEEDED to false, Keys.CAUSE to cause)
 
     private fun replyTo(msg: Message, clientId: Int): Messenger? = msg.replyTo ?: clientsSessionData[clientId]?.messenger
@@ -87,6 +98,9 @@ class EdgeApplicationClientController(
         }
         outgoingMessageHandler.sendMessage(type, payload.toBundle(), messenger)
     }
+
+    /** A client that unregisters from the Media Session Handler leaves no AC registration behind */
+    fun unregisterClient(clientId: Int) = clients.unregisterClient(clientId)
 
     override fun resetClientSession(clientId: Int) {}
 
