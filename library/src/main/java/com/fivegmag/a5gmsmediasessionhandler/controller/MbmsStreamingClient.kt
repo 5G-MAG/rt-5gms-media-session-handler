@@ -46,6 +46,14 @@ interface MbmsStreamingClient {
 
     /** Clause 6.3.3.10 */
     fun deregisterStreamingApp()
+
+    /**
+     * Clause 6.3.3.14: [active] turns metrics collection on or off and [parameters] is the list of parameters that the MBMS Client shall collect; the
+     * MBMS Client shall be in the ACTIVE state. Returns the endpoint URL that the MBMS Client provides in response and that the Media Session Handler
+     * polls for the metrics reports (clause 6.3.3.14.4); null when it provides none. (Clause 6.3.3.14.2 lists the URL among the parameters of the
+     * call and clause 6.3.3.14.4 says that the MBMS Client provides it in response: the call returns it.)
+     */
+    fun metricsCollection(active: Boolean, parameters: List<String>): String?
 }
 
 /** The MBMS Client that the Media Session Handler invokes: set by the integrator of a device that has one */
@@ -65,4 +73,5 @@ object NoMbmsClient : MbmsStreamingClient {
     override fun startStreamingService(serviceId: String) {}
     override fun stopStreamingService(serviceId: String) {}
     override fun deregisterStreamingApp() {}
+    override fun metricsCollection(active: Boolean, parameters: List<String>): String? = null
 }

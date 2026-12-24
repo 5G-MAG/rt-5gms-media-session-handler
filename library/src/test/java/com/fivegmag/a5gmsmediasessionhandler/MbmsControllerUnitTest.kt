@@ -158,4 +158,148 @@ class MbmsControllerUnitTest {
         controller.resetClientSession(1)
         assertEquals("deregisterStreamingApp", mbms.calls.last())
     }
+
+    // ---- the metrics collection of the MBMS Client (clause 5.10.4 of TS 26.501 steps 8, 13 and 16; clause 6.3.3.14 of TS 26.347)
+
+    @Test
+    fun case_47f71e928883_theMbmsClientIsConfiguredForMetricsWhenTheServiceIsActive() {
+        controller.update(1, access())
+        controller.metrics(1, listOf("BufferLevel", "HttpList"), null)
+        assertEquals(listOf("startStreamingService(svc-1)", "metricsCollection(true, [BufferLevel, HttpList])"), mbms.calls.takeLast(2))
+    }
+
+    @Test
+    fun case_47f71e928883_metricsGivenBeforeTheServiceIsActiveAreSentWhenItStarts() {
+        mbms.startsAtOnce = false
+        controller.update(1, access())
+        controller.metrics(1, listOf("BufferLevel"), null)
+        assertEquals(emptyList<String>(), mbms.names().filter { it == "metricsCollection" })
+        mbms.completeStart()
+        assertEquals("metricsCollection(true, [BufferLevel])", mbms.calls.last())
+    }
+
+    @Test
+    fun case_47f71e928883_metricsGivenBeforeTheMbmsClientIsInvokedAreSentWhenItStarts() {
+        controller.metrics(1, listOf("BufferLevel"), null)
+        assertEquals(emptyList<String>(), mbms.calls)
+        controller.update(1, access())
+        assertEquals("metricsCollection(true, [BufferLevel])", mbms.calls.last())
+    }
+
+    @Test
+    fun case_47f71e928883_withoutMetricsTheMbmsClientIsNotConfigured() {
+        controller.update(1, access())
+        controller.metrics(1, emptyList(), null)
+        assertEquals(listOf("registerStreamingApp", "addSA", "getStreamingServices", "startStreamingService"), mbms.names())
+    }
+
+    @Test
+    fun case_47f71e928883_aChangedConfigurationIsGivenToTheMbmsClientAgain() {
+        controller.update(1, access())
+        controller.metrics(1, listOf("BufferLevel"), null)
+        val count = mbms.calls.size
+        controller.metrics(1, listOf("BufferLevel"), null)
+        assertEquals(count, mbms.calls.size)
+        controller.metrics(1, listOf("BufferLevel", "HttpList"), null)
+        assertEquals("metricsCollection(true, [BufferLevel, HttpList])", mbms.calls.last())
+        controller.metrics(1, emptyList(), null)
+        assertEquals("metricsCollection(false, [])", mbms.calls.last())
+    }
+
+    @Test
+    fun case_47f71e928883_theEndOfTheSessionStopsMetricsCollectionBeforeTheService() {
+        controller.update(1, access())
+        controller.metrics(1, listOf("BufferLevel"), null)
+        controller.resetClientSession(1)
+        assertEquals(
+            listOf("metricsCollection(true, [BufferLevel])", "metricsCollection(false, [])", "stopStreamingService(svc-1)", "deregisterStreamingApp"),
+            mbms.calls.takeLast(4)
+        )
+    }
+
+    @Test
+    fun case_47f71e928883_aSessionOfAnotherClientDoesNotConfigureTheMbmsClient() {
+        controller.update(1, access())
+        val count = mbms.calls.size
+        controller.metrics(2, listOf("BufferLevel"), null)
+        assertEquals(count, mbms.calls.size)
+    }
+
+    // ---- the MBMS Client provides its metrics reports through the endpoint that it answers with (clause 6.3.3.14.4)
+
+    private val received = ArrayList<Pair<Int, String>>()
+
+    private fun withReports(vararg bodies: String?): ArrayList<String> {
+        val fetched = ArrayList<String>()
+        val queue = ArrayDeque(bodies.toList())
+        controller.reportFetcher = { url -> fetched.add(url); queue.removeFirstOrNull() }
+        controller.onReport = { clientId, report -> received.add(clientId to report) }
+        return fetched
+    }
+
+    @Test
+    fun case_ce4d48d47fe0_theMediaSessionHandlerRetrievesTheReportFromTheEndpointOfTheMbmsClient() {
+        val fetched = withReports("<report>1</report>", "<report>2</report>")
+        controller.update(1, access())
+        controller.metrics(1, listOf("BufferLevel"), null)
+        controller.retrieveReport(1)
+        controller.retrieveReport(1)
+        assertEquals(listOf("http://127.0.0.1:1/mbms-metrics", "http://127.0.0.1:1/mbms-metrics"), fetched)
+        assertEquals(listOf(1 to "<report>1</report>", 1 to "<report>2</report>"), received)
+    }
+
+    @Test
+    fun case_ce4d48d47fe0_anEmptyReportMeansThatNoMetricsWereCollected() {
+        withReports("", "  \n", null)
+        controller.update(1, access())
+        controller.metrics(1, listOf("BufferLevel"), null)
+        repeat(3) { controller.retrieveReport(1) }
+        assertEquals(emptyList<Pair<Int, String>>(), received)
+    }
+
+    @Test
+    fun case_ce4d48d47fe0_withoutAnEndpointNothingIsRetrieved() {
+        mbms.metricsEndpoint = null
+        val fetched = withReports("<report/>")
+        controller.update(1, access())
+        controller.metrics(1, listOf("BufferLevel"), null)
+        controller.retrieveReport(1)
+        assertEquals(emptyList<String>(), fetched)
+    }
+
+    @Test
+    fun case_ce4d48d47fe0_afterMetricsCollectionStoppedNothingIsRetrievedAnymore() {
+        val fetched = withReports("<report/>", "<report/>")
+        controller.update(1, access())
+        controller.retrieveReport(1)
+        assertEquals(emptyList<String>(), fetched)
+        controller.metrics(1, listOf("BufferLevel"), null)
+        controller.metrics(1, emptyList(), null)
+        val afterStop = fetched.size
+        controller.retrieveReport(1)
+        assertEquals(afterStop, fetched.size)
+    }
+
+    @Test
+    fun case_ce4d48d47fe0_theLastReportIsRetrievedBeforeMetricsCollectionStops() {
+        val order = ArrayList<String>()
+        controller.reportFetcher = { order.add("fetch"); "<last/>" }
+        controller.onReport = { _, report -> order.add("report $report") }
+        controller.update(1, access())
+        controller.metrics(1, listOf("BufferLevel"), null)
+        val before = mbms.calls.size
+        controller.resetClientSession(1)
+        assertEquals(listOf("fetch", "report <last/>"), order)
+        assertEquals("metricsCollection(false, [])", mbms.calls[before])
+    }
+
+    @Test
+    fun case_ce4d48d47fe0_theReportsAreRetrievedAtTheReportingIntervalOfTheConfiguration() {
+        val twice = java.util.concurrent.CountDownLatch(2)
+        controller.reportFetcher = { twice.countDown(); "" }
+        controller.update(1, access())
+        controller.metrics(1, listOf("BufferLevel"), 1L)
+        assertEquals(true, twice.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        controller.resetClientSession(1)
+    }
 }

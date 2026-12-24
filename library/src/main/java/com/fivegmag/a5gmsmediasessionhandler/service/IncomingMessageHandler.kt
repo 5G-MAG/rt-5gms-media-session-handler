@@ -374,6 +374,8 @@ class IncomingMessageHandler(
                     )
                 val qoeMetricsRequests =
                     qoeMetricsReportingController.getQoeMetricsRequests(clientId, serviceAccessInformation, mediaEntryPointUrl)
+                // clause 5.10.4 of TS 26.501, step 8: the MBMS Client collects the metrics of the configurations (when the service runs on it)
+                applyMbmsMetrics(clientId, serviceAccessInformation, mediaEntryPointUrl)
                 val mediaStreamingSessionIdentifier = utils.generateUuidToHexBinary()
                 val playbackRequest =
                     PlaybackRequest(
@@ -438,6 +440,12 @@ class IncomingMessageHandler(
             )
         }
         return succeeded
+    }
+
+    /** The metrics that the MBMS Client collects follow the client metrics reporting configurations in force (clause 5.10.4 of TS 26.501, steps 8 and 10) */
+    private fun applyMbmsMetrics(clientId: Int, serviceAccessInformation: com.fivegmag.a5gmscommonlibrary.models.ServiceAccessInformation?, mediaEntryPointUrl: String?) {
+        val (metrics, intervalSeconds) = qoeMetricsReportingController.metricsForMbmsClient(clientId, serviceAccessInformation, mediaEntryPointUrl)
+        mbmsController.metrics(clientId, metrics, intervalSeconds)
     }
 
     var context: android.content.Context? = null
@@ -848,6 +856,9 @@ class IncomingMessageHandler(
         dynamicPolicyController.ueLocation = { context?.let { LocationFilter.typedLocationOf(LocationFilter.currentCell(it)) } }
         networkAssistanceController.ueLocation = dynamicPolicyController.ueLocation
         serviceAccessInformationController.onStreamingAccessUpdated = ::notifyStreamingAccessUpdated
+        qoeMetricsReportingController.onMetricsConfigurationsChanged = { clientId, sai ->
+            applyMbmsMetrics(clientId, sai, clientsSessionData[clientId]?.generalStatus?.mediaEntryPointUrl)
+        }
         serviceAccessInformationController.onRtcClientConfigurationUpdated = ::notifyRtcClientConfigurationUpdated
         serviceAccessInformationController.onNotificationUrlChanged = { clientId, url ->
             clientsSessionData[clientId]?.serviceAccessInformationSessionData?.cacheKey?.externalServiceId?.let {

@@ -11,6 +11,12 @@ class FakeMbmsClient : MbmsStreamingClient {
     var registerSucceeds = true
     var saValid = true
     var services = listOf(MbmsStreamingClient.StreamingServiceInfo("svc-1", "class", listOf("application/dash+xml" to "http://127.0.0.1/m.mpd")))
+
+    /** false: serviceStarted() comes when the test calls [completeStart], as it does from a real MBMS Client (the notification is asynchronous) */
+    var startsAtOnce = true
+
+    /** The endpoint that metricsCollection(true) answers with (clause 6.3.3.14.4: "an endpoint URL provided by the MBMS Client in response"); null: none */
+    var metricsEndpoint: String? = "http://127.0.0.1:1/mbms-metrics"
     private var callback: MbmsStreamingClient.Callback? = null
 
     override fun registerStreamingApp(appId: String, serviceClassList: List<String>, callback: MbmsStreamingClient.Callback) {
@@ -31,7 +37,18 @@ class FakeMbmsClient : MbmsStreamingClient {
 
     override fun startStreamingService(serviceId: String) {
         calls.add("startStreamingService($serviceId)")
-        callback!!.serviceStarted(serviceId)
+        if (startsAtOnce) callback!!.serviceStarted(serviceId) else pendingStart = serviceId
+    }
+
+    private var pendingStart: String? = null
+
+    fun completeStart() {
+        callback!!.serviceStarted(pendingStart!!)
+    }
+
+    override fun metricsCollection(active: Boolean, parameters: List<String>): String? {
+        calls.add("metricsCollection($active, $parameters)")
+        return if (active) metricsEndpoint else null
     }
 
     override fun stopStreamingService(serviceId: String) {

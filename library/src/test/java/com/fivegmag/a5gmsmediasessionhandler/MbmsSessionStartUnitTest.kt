@@ -4,7 +4,11 @@ import android.os.Handler
 import android.os.Messenger
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerMessageTypes
 import com.fivegmag.a5gmscommonlibrary.models.EntryPoint
+import com.fivegmag.a5gmscommonlibrary.models.ServiceAccessInformation
 import com.fivegmag.a5gmscommonlibrary.models.ServiceListEntry
+import com.fivegmag.a5gmsmediasessionhandler.controller.QoeMetricsReportingController
+import com.fivegmag.a5gmsmediasessionhandler.eventbus.ServiceAccessInformationUpdatedEvent
+import com.google.gson.Gson
 import com.fivegmag.a5gmsmediasessionhandler.controller.MbmsClients
 import com.fivegmag.a5gmsmediasessionhandler.controller.NoMbmsClient
 import com.fivegmag.a5gmsmediasessionhandler.models.ClientSessionData
@@ -82,5 +86,68 @@ class MbmsSessionStartUnitTest {
         assertTrue(begin())
         verify(exactly = 1) { outgoing.sendMessage(SessionHandlerMessageTypes.TRIGGER_PLAYBACK, any(), replyTo) }
         assertEquals(emptyList<String>(), mbms.calls)
+    }
+
+    // ---- the metrics that the MBMS Client collects follow the client metrics reporting configurations (clause 5.10.4 of TS 26.501, steps 8 and 10)
+
+    private fun configuration(id: String, metrics: String, interval: Int? = null, scheme: String = "urn:3GPP:ns:PSS:DASH:QM10") =
+        """{"metricsReportingConfigurationId":"$id","serverAddresses":[],"scheme":"$scheme","samplingPeriod":1000,"metrics":$metrics""" +
+            (interval?.let { ""","reportingInterval":$it""" } ?: "") + "}"
+
+    private fun answerWith(vararg configurations: String) = af.answer(
+        "GET", "service-access-information/ps1",
+        MediaAfDouble.Response(
+            200,
+            """{"provisioningSessionId": "ps1", "streamingAccess": {"eMBMSServiceAnnouncementLocator": "https://bmsc.example/usd.xml"}, "clientMetricsReportingConfigurations": [${configurations.joinToString(",")}]}"""
+        )
+    )
+
+    @Test
+    fun case_47f71e928883_theSessionConfiguresTheMbmsClientForTheMetricsOfTheConfigurations() {
+        answerWith(
+            configuration("c1", """["BufferLevel","HttpList"]""", 3600),
+            configuration("c2", """["BufferLevel","RepSwitchList"]""")
+        )
+        MbmsClients.current = mbms
+        assertTrue(begin())
+        assertEquals(listOf("startStreamingService(svc-1)", "metricsCollection(true, [BufferLevel, HttpList, RepSwitchList])"), mbms.calls.takeLast(2))
+    }
+
+    @Test
+    fun case_47f71e928883_theConfigurationsOfCmcdAreForThePlayerAndNotForTheMbmsClient() {
+        answerWith(configuration("c1", """["sid"]""", scheme = com.fivegmag.a5gmscommonlibrary.helpers.CmcdSchemes.SESSION))
+        MbmsClients.current = mbms
+        assertTrue(begin())
+        assertEquals(emptyList<String>(), mbms.names().filter { it == "metricsCollection" })
+    }
+
+    @Test
+    fun case_47f71e928883_withoutConfigurationsTheMbmsClientIsNotConfiguredForMetrics() {
+        MbmsClients.current = mbms
+        assertTrue(begin())
+        assertEquals(emptyList<String>(), mbms.names().filter { it == "metricsCollection" })
+    }
+
+    private fun sai(metrics: String?): ServiceAccessInformation = Gson().fromJson(
+        """{"provisioningSessionId":"ps1","clientMetricsReportingConfigurations":[${metrics?.let { configuration("c1", it) } ?: ""}]}""",
+        ServiceAccessInformation::class.java
+    )
+
+    private fun updateOfTheConfigurations(previous: ServiceAccessInformation, updated: ServiceAccessInformation) {
+        val field = IncomingMessageHandler::class.java.getDeclaredField("qoeMetricsReportingController").also { it.isAccessible = true }
+        val qoe = field.get(handler) as QoeMetricsReportingController
+        sessions[1]!!.serviceAccessInformationSessionData.serviceAccessInformation = updated
+        qoe.handleServiceAccessInformationChanges(ServiceAccessInformationUpdatedEvent(1, previous, updated))
+    }
+
+    @Test
+    fun case_47f71e928883_anUpdateOfTheConfigurationsIsGivenToTheMbmsClient() {
+        answerWith(configuration("c1", """["BufferLevel"]"""))
+        MbmsClients.current = mbms
+        assertTrue(begin())
+        updateOfTheConfigurations(sai("""["BufferLevel"]"""), sai("""["BufferLevel","HttpList"]"""))
+        assertEquals("metricsCollection(true, [BufferLevel, HttpList])", mbms.calls.last())
+        updateOfTheConfigurations(sai("""["BufferLevel","HttpList"]"""), sai(null))
+        assertEquals("metricsCollection(false, [])", mbms.calls.last())
     }
 }

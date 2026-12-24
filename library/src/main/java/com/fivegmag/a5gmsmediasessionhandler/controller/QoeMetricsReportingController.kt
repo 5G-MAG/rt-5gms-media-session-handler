@@ -45,6 +45,22 @@ class QoeMetricsReportingController(
         matchesUrlFilters(configuration.urlFilters, mediaEntryPointUrl) &&
                 SliceScope.applies(configuration.sliceScope, clientsSessionData[clientId]?.availableSlices)
 
+    /** Called when an update of the Service Access Information changes the client metrics reporting configurations: the client and the updated Service Access Information */
+    var onMetricsConfigurationsChanged: ((Int, ServiceAccessInformation?) -> Unit)? = null
+
+    /**
+     * What the MBMS Client collects for the session (clause 5.10.4 of TS 26.501, step 8): the metrics of the configurations in force, without
+     * repeats and in the order of the configurations, and the shortest reporting interval of them in seconds (null when none has one). The
+     * configurations of the CMCD schemes are left out: they are for the requests of the Media Player.
+     */
+    fun metricsForMbmsClient(clientId: Int, serviceAccessInformation: ServiceAccessInformation?, mediaEntryPointUrl: String?): Pair<List<String>, Long?> {
+        val requests = getQoeMetricsRequests(clientId, serviceAccessInformation, mediaEntryPointUrl).filter { !CmcdSchemes.KEYS.containsKey(it.scheme) }
+        return Pair(
+            requests.flatMap { it.metrics.orEmpty() }.distinct(),
+            requests.mapNotNull { it.reportingInterval }.filter { it > 0 }.minOrNull()
+        )
+    }
+
     /** Gives a Retrofit builder whose connections use the network of a Data Network (set by the owner of the HTTP client) */
     var retrofitBuilderForNetwork: ((android.net.Network) -> Retrofit.Builder)? = null
 
@@ -691,6 +707,10 @@ class QoeMetricsReportingController(
             clientId,
             updatedConfigurations
         )
+
+        if (previousClientMetricsReportingConfigurations != updatedClientMetricsReportingConfigurations) {
+            onMetricsConfigurationsChanged?.invoke(clientId, serviceAccessInformationUpdatedEvent.updatedServiceAccessInformation)
+        }
 
         // the player adds the CMCD keys to its requests, so it is told the configurations in force whenever one of them changes
         if (cmcdConfigurationsOf(serviceAccessInformationUpdatedEvent.previousServiceAccessInformation) !=
