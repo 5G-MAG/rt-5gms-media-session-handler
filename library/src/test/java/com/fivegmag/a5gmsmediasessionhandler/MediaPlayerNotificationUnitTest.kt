@@ -26,9 +26,11 @@ import org.junit.Test
 class MediaPlayerNotificationUnitTest {
     private fun bundle(
         event: String?, session: String?, reason: String? = null, components: List<String>? = null, protocol: String? = null, paths: Int? = null,
-        operationPoint: String? = null, mediaType: String? = null, timeBeforePlaybackMs: Long? = null, unmet: List<String>? = null
+        operationPoint: String? = null, mediaType: String? = null, timeBeforePlaybackMs: Long? = null, unmet: List<String>? = null,
+        metric: String? = null
     ): Bundle {
         val bundle = mockk<Bundle>(relaxed = true)
+        every { bundle.getString(SessionHandlerBundleKeys.METRIC_IDENTIFIER) } returns metric
         every { bundle.getStringArrayList(SessionHandlerBundleKeys.UNMET_PARAMETERS) } returns unmet?.let { ArrayList(it) }
         every { bundle.getString(SessionHandlerBundleKeys.MEDIA_TYPE) } returns mediaType
         every { bundle.containsKey(SessionHandlerBundleKeys.TIME_BEFORE_PLAYBACK_MS) } returns (timeBeforePlaybackMs != null)
@@ -96,6 +98,14 @@ class MediaPlayerNotificationUnitTest {
         val violated = MediaPlayerNotifications.parse(bundle("SERVICE_DESCRIPTION_VIOLATED", "sid-1", unmet = listOf("latency.max", "playbackRate.min")))!!
         assertEquals(listOf("latency.max", "playbackRate.min"), violated.unmetParameters)
         assertNull(MediaPlayerNotifications.parse(bundle("BUFFER_EMPTY", "sid-1", mediaType = "video"))!!.unmetParameters)
+    }
+
+    // Table 13.2.5-1: METRIC_CHANGED and METRIC_UPDATED have the metric identifier
+    @Test
+    fun case_fbf33b7a4eb4_theMetricIdentifierOfAMetricNotificationIsRead() {
+        assertEquals("BufferLevel", MediaPlayerNotifications.parse(bundle("METRIC_CHANGED", "sid-1", metric = "BufferLevel"))!!.metricIdentifier)
+        assertEquals("AvgThroughput", MediaPlayerNotifications.parse(bundle("METRIC_UPDATED", "sid-1", metric = "AvgThroughput"))!!.metricIdentifier)
+        assertNull(MediaPlayerNotifications.parse(bundle("METRIC_ADDED", "sid-1"))!!.metricIdentifier)
     }
 
     @Test

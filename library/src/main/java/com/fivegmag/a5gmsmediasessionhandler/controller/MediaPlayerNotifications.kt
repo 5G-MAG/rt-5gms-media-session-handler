@@ -20,7 +20,9 @@ data class MediaPlayerNotificationRecord(
     /** AST_IN_FUTURE: the time before playback will start, in milliseconds */
     val timeBeforePlaybackMs: Long? = null,
     /** SERVICE_DESCRIPTION_VIOLATED: the parameters of the service description that are not met */
-    val unmetParameters: List<String>? = null
+    val unmetParameters: List<String>? = null,
+    /** METRIC_CHANGED and METRIC_UPDATED: the metric identifier, the unqualified term identifier of the metric (BufferLevel, AvgThroughput) */
+    val metricIdentifier: String? = null
 )
 
 /**
@@ -45,7 +47,8 @@ object MediaPlayerNotifications {
             bundle.getString(SessionHandlerBundleKeys.SERVICE_OPERATION_POINT_REFERENCE),
             bundle.getString(SessionHandlerBundleKeys.MEDIA_TYPE),
             if (bundle.containsKey(SessionHandlerBundleKeys.TIME_BEFORE_PLAYBACK_MS)) bundle.getLong(SessionHandlerBundleKeys.TIME_BEFORE_PLAYBACK_MS) else null,
-            bundle.getStringArrayList(SessionHandlerBundleKeys.UNMET_PARAMETERS)?.toList()
+            bundle.getStringArrayList(SessionHandlerBundleKeys.UNMET_PARAMETERS)?.toList(),
+            bundle.getString(SessionHandlerBundleKeys.METRIC_IDENTIFIER)
         )
     }
 
