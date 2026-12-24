@@ -36,4 +36,12 @@
          value; these are defaults, the operator of the device may change them. -->
     <entry key="reportRetrySeconds">30</entry>
     <entry key="maxStoredReports">10</entry>
+    <!-- Client-driven edge processing (clause 8.1 of TS 26.501): the apiRoot of the Edge Configuration Server that the Edge Enabler Client of the
+         Media Session Handler asks for an Edge Enabler Server (EDGE-4); empty: no edge resources are discovered. The 5G Core may give the address
+         of the server to a UE instead (TS 23.558), which this device does not read. edgeEecId: the identifier of the EEC at the servers, a random
+         one when empty; edgeRequestTimeout: the longest time, in milliseconds, that a call to one of the servers may take. No clause gives
+         values; these are defaults, the operator of the device may change them. -->
+    <entry key="edgeConfigurationServer"></entry>
+    <entry key="edgeEecId"></entry>
+    <entry key="edgeRequestTimeout">5000</entry>
 </properties>

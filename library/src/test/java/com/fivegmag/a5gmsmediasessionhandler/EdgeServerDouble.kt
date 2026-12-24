@@ -15,6 +15,7 @@ class EdgeServerDouble : AutoCloseable {
 
     val requests = CopyOnWriteArrayList<Request>()
     private val responses = HashMap<String, Response>()
+    private val once = HashMap<String, java.util.ArrayDeque<Response>>()
     private val server: HttpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
 
     init {
@@ -29,10 +30,16 @@ class EdgeServerDouble : AutoCloseable {
         responses["$method $path"] = response
     }
 
+    /** The response for the first request only; the answer prepared with [answer] (or 404) follows */
+    fun answerOnce(method: String, path: String, response: Response) {
+        once.getOrPut("$method $path") { java.util.ArrayDeque() }.add(response)
+    }
+
     private fun handle(exchange: HttpExchange) {
         val body = exchange.requestBody.readBytes().toString(Charsets.UTF_8)
         requests.add(Request(exchange.requestMethod, exchange.requestURI.path, exchange.requestHeaders.getFirst("Content-Type"), body))
-        val response = responses["${exchange.requestMethod} ${exchange.requestURI.path}"] ?: Response(404)
+        val key = "${exchange.requestMethod} ${exchange.requestURI.path}"
+        val response = once[key]?.pollFirst() ?: responses[key] ?: Response(404)
         response.location?.let { exchange.responseHeaders.add("Location", it) }
         val bytes = (response.body ?: "").toByteArray()
         if (response.body != null) exchange.responseHeaders.add("Content-Type", "application/json")

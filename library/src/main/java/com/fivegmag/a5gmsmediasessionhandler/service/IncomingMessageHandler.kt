@@ -27,6 +27,7 @@ import com.fivegmag.a5gmsmediasessionhandler.controller.ManifestMetricsConfigura
 import com.fivegmag.a5gmsmediasessionhandler.controller.MediaPlayerNotifications
 import com.fivegmag.a5gmsmediasessionhandler.controller.AndroidFlowEndpoints
 import com.fivegmag.a5gmsmediasessionhandler.controller.ConsumptionReportingController
+import com.fivegmag.a5gmsmediasessionhandler.controller.EdgeController
 import com.fivegmag.a5gmsmediasessionhandler.controller.DynamicPolicyController
 import com.fivegmag.a5gmsmediasessionhandler.controller.ImplicitLaunch
 import com.fivegmag.a5gmsmediasessionhandler.controller.InactivityWatch
@@ -79,6 +80,7 @@ class IncomingMessageHandler(
     private lateinit var networkAssistanceController: NetworkAssistanceController
     private lateinit var sessionController: SessionController
     private lateinit var notificationChannelController: NotificationChannelController
+    private lateinit var edgeController: EdgeController
     // the clients whose media delivery session was launched implicitly; the session ends when the client is inactive (clause 5.4.2.2)
     private val inactivityWatch = InactivityWatch(ImplicitLaunch.INACTIVITY_PERIOD_MS) { clientId ->
         CoroutineScope(Dispatchers.Main).launch { handleInactiveClient(clientId) }
@@ -182,6 +184,7 @@ class IncomingMessageHandler(
         consumptionReportingController.resetClientSession(clientId)
         qoeMetricsReportingController.resetClientSession(clientId)
         notificationChannelController.disconnect(clientId)
+        edgeController.resetClientSession(clientId)
         inactivityWatch.resetClientSession(clientId)
     }
 
@@ -189,6 +192,7 @@ class IncomingMessageHandler(
         anonymousClients.clear()
         inactivityWatch.reset()
         notificationChannelController.reset()
+        edgeController.reset()
         networkAssistanceController.reset()
         dynamicPolicyController.reset()
         sessionController.reset()
@@ -292,7 +296,7 @@ class IncomingMessageHandler(
      * Media Access Function (TS 26.510 V19.2.0 clause 11.2.2.1). The general status becomes ACTIVE and SESSION_HANDLING_ACTIVATED is sent if all
      * of it succeeds; otherwise the status becomes ERRORED and ERROR_SESSION_HANDLING is sent. Returns whether it succeeded.
      */
-    private suspend fun startMediaDeliverySession(
+    internal suspend fun startMediaDeliverySession(
         serviceListEntry: ServiceListEntry,
         clientId: Int,
         responseMessenger: Messenger?,
@@ -350,6 +354,8 @@ class IncomingMessageHandler(
                 }
                 // sliceScope and dataNetworkName of the metrics configurations need what the platform tells about slices and data networks
                 prepareSlicesAndDataNetworks(clientId, serviceAccessInformation)
+                // steps 11 to 15, 22 and 23 of clause 8.1 of TS 26.501: edge resources are discovered before the media transfer; a failure leaves the session as it is
+                withContext(Dispatchers.IO) { edgeController.discover(clientId, serviceAccessInformation, mediaEntryPointUrl) }
                 val consumptionRequest =
                     consumptionReportingController.getConsumptionRequest(
                         serviceAccessInformation
@@ -841,6 +847,8 @@ class IncomingMessageHandler(
             { clientId, session, _, entityTag -> networkAssistanceController.handleNotification(clientId, session, entityTag) }
         )
         notificationChannelController.initialize(configurationProperties)
+        edgeController = EdgeController()
+        edgeController.initialize(configurationProperties) { context }
         dynamicPolicyController.subscribeTopic = notificationChannelController::subscribe
         dynamicPolicyController.unsubscribeTopic = notificationChannelController::unsubscribe
         networkAssistanceController.subscribeTopic = notificationChannelController::subscribe
