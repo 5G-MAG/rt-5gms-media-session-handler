@@ -1,0 +1,70 @@
+package com.fivegmag.a5gmsmediasessionhandler.controller
+
+import android.os.Bundle
+import android.os.Message
+import android.os.Messenger
+import android.util.Log
+import com.fivegmag.a5gmscommonlibrary.helpers.EdgeApplicationClientBundleKeys as Keys
+import com.fivegmag.a5gmscommonlibrary.helpers.EdgeApplicationClientMessageTypes
+import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerBundleKeys
+import com.fivegmag.a5gmscommonlibrary.models.EcsConfigurationInformation
+import com.fivegmag.a5gmsmediasessionhandler.models.ClientSessionData
+import com.fivegmag.a5gmsmediasessionhandler.service.OutgoingMessageHandler
+import com.fivegmag.a5gmsmediasessionhandler.service.toBundle
+
+/**
+ * The messages of the EDGE-5 API of the EEC (clause 8.14.4 of TS 23.558): an operation arrives as a message of the Messenger of the Media
+ * Session Handler, [EdgeApplicationClients] does the work, and the output goes to the Messenger that the message names in replyTo (the Messenger
+ * that the client registered with without one) as the message of the same name with _REPLY. The binding is the one of the common library
+ * (EdgeApplicationClientMessageTypes). A reply is SUCCEEDED true with the information elements of the successful response, or SUCCEEDED false with the
+ * CAUSE of the failure response.
+ */
+class EdgeApplicationClientController(
+    private val clientsSessionData: HashMap<Int, ClientSessionData>,
+    private val outgoingMessageHandler: OutgoingMessageHandler,
+    private val clients: EdgeApplicationClients
+) : IController {
+    companion object {
+        const val TAG = "5GMS-EdgeApplicationClientController"
+    }
+
+    /** Eeec_ACRegistration_Request (clause 8.14.4.2.1) */
+    fun handleAcRegistrationRequest(msg: Message) {
+        val clientId = ClientKey.of(msg)
+        val data: Bundle = msg.data
+        data.classLoader = EcsConfigurationInformation::class.java.classLoader
+        val request = AcRegistrationRequest(
+            data.getString(Keys.AC_PROFILE),
+            data.getString(Keys.SECURITY_CREDENTIALS),
+            data.getString(Keys.EAS_CHARACTERISTICS),
+            data.getStringArrayList(Keys.REQUESTED_EEC_SERVICES),
+            data.getParcelableArrayList<EcsConfigurationInformation>(Keys.ECS_INFORMATION)
+        )
+        val answer = when (val outcome = clients.register(clientId, request)) {
+            is EdgeAcOutcome.Success -> mapOf(
+                SessionHandlerBundleKeys.SUCCEEDED to true,
+                Keys.REGISTRATION_ID to outcome.value.registrationId,
+                Keys.ALLOWED_EEC_SERVICES to ArrayList(outcome.value.allowedServices),
+                Keys.EXPIRATION_TIME to outcome.value.expirationTime
+            )
+            is EdgeAcOutcome.Failure -> failure(outcome.cause)
+        }
+        reply(EdgeApplicationClientMessageTypes.AC_REGISTRATION_REQUEST_REPLY, answer, replyTo(msg, clientId))
+    }
+
+    private fun failure(cause: String) = mapOf<String, Any?>(SessionHandlerBundleKeys.SUCCEEDED to false, Keys.CAUSE to cause)
+
+    private fun replyTo(msg: Message, clientId: Int): Messenger? = msg.replyTo ?: clientsSessionData[clientId]?.messenger
+
+    private fun reply(type: Int, payload: Map<String, Any?>, messenger: Messenger?) {
+        if (messenger == null) {
+            Log.w(TAG, "The EDGE-5 message $type has no Messenger to answer to")
+            return
+        }
+        outgoingMessageHandler.sendMessage(type, payload.toBundle(), messenger)
+    }
+
+    override fun resetClientSession(clientId: Int) {}
+
+    override fun reset() = clients.reset()
+}

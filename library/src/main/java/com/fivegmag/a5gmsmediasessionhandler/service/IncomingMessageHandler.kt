@@ -8,6 +8,7 @@ import android.os.Message
 import android.os.Messenger
 import android.util.Log
 import com.fivegmag.a5gmscommonlibrary.helpers.ContentTypes
+import com.fivegmag.a5gmscommonlibrary.helpers.EdgeApplicationClientMessageTypes
 import com.fivegmag.a5gmscommonlibrary.helpers.MediaPlayerMessageTypes
 import com.fivegmag.a5gmscommonlibrary.helpers.PlayerStates
 import com.fivegmag.a5gmscommonlibrary.helpers.ProvisioningSessionTypes
@@ -29,6 +30,8 @@ import com.fivegmag.a5gmsmediasessionhandler.controller.ManifestMetricsConfigura
 import com.fivegmag.a5gmsmediasessionhandler.controller.MediaPlayerNotifications
 import com.fivegmag.a5gmsmediasessionhandler.controller.AndroidFlowEndpoints
 import com.fivegmag.a5gmsmediasessionhandler.controller.ConsumptionReportingController
+import com.fivegmag.a5gmsmediasessionhandler.controller.EdgeApplicationClientController
+import com.fivegmag.a5gmsmediasessionhandler.controller.EdgeApplicationClients
 import com.fivegmag.a5gmsmediasessionhandler.controller.EdgeController
 import com.fivegmag.a5gmsmediasessionhandler.controller.DynamicPolicyController
 import com.fivegmag.a5gmsmediasessionhandler.controller.ImplicitLaunch
@@ -91,6 +94,7 @@ class IncomingMessageHandler(
     private lateinit var sessionController: SessionController
     private lateinit var notificationChannelController: NotificationChannelController
     private lateinit var edgeController: EdgeController
+    private lateinit var edgeApplicationClientController: EdgeApplicationClientController
     private val mbmsController = MbmsController()
     private val mbsController = MbsController()
     // the clients whose media delivery session was launched implicitly; the session ends when the client is inactive (clause 5.4.2.2)
@@ -166,6 +170,8 @@ class IncomingMessageHandler(
                         msg
                     )
 
+                    EdgeApplicationClientMessageTypes.AC_REGISTRATION_REQUEST -> edgeApplicationClientController.handleAcRegistrationRequest(msg)
+
                     SessionHandlerMessageTypes.REPORT_QOE_METRICS -> handleReportQoeMetricsMessage(
                         msg
                     )
@@ -207,6 +213,7 @@ class IncomingMessageHandler(
         inactivityWatch.reset()
         notificationChannelController.reset()
         edgeController.reset()
+        edgeApplicationClientController.reset()
         mbmsController.reset()
         mbsController.reset()
         networkAssistanceController.reset()
@@ -960,6 +967,7 @@ class IncomingMessageHandler(
         notificationChannelController.initialize(configurationProperties)
         edgeController = EdgeController()
         edgeController.initialize(configurationProperties) { context }
+        edgeApplicationClientController = EdgeApplicationClientController(clientsSessionData, outgoingMessageHandler, EdgeApplicationClients())
         dynamicPolicyController.subscribeTopic = notificationChannelController::subscribe
         dynamicPolicyController.unsubscribeTopic = notificationChannelController::unsubscribe
         networkAssistanceController.subscribeTopic = notificationChannelController::subscribe

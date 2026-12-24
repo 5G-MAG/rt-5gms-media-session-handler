@@ -16,7 +16,8 @@ fun Map<String, Any?>.toBundle(): Bundle {
             is Parcelable -> bundle.putParcelable(key, value)
             is ArrayList<*> -> {
                 @Suppress("UNCHECKED_CAST")
-                bundle.putParcelableArrayList(key, value as ArrayList<out Parcelable>)
+                if (value.all { it is String }) bundle.putStringArrayList(key, value as ArrayList<String>)
+                else bundle.putParcelableArrayList(key, value as ArrayList<out Parcelable>)
             }
             else -> throw IllegalArgumentException("The payload item [$key] has a type that a bundle cannot carry")
         }
