@@ -479,8 +479,9 @@ class IncomingMessageHandler(
      * Upon successful session establishment the Media Session Handler triggers the Media Streamer to begin uplink media streaming (TS 26.512
      * V19.3.0 clause 5.1), as it triggers the Media Player with the PlaybackRequest: the StreamingRequest has the Media Streamer Entries that the
      * Service Access Information offers (or the one that the application named), the identifier of the media delivery session, the content
-     * identifier, the client metrics reporting configurations of the Service Access Information and the content delivery preferences of the 3GPP
-     * Service URL. The Media Streamer chooses the entry it can use. Implementation choice, text silent (the M7u API is for further study): the
+     * identifier, the client metrics reporting configurations, the dynamic policy invocation configuration and the network assistance configuration of
+     * the Service Access Information (the uplink metrics reporting, QoS policy and AF-based network assistance information that clause 5.1 says is
+     * passed on to the Media Streamer) and the content delivery preferences of the 3GPP Service URL. The Media Streamer chooses the entry it can use. Implementation choice, text silent (the M7u API is for further study): the
      * Media Session Handler collects no metrics of its own for the session, so nothing is initialised for the reporting of metrics.
      */
     private fun triggerMediaStreamer(
@@ -498,7 +499,9 @@ class IncomingMessageHandler(
             serviceListEntry.name.ifEmpty { null },
             qoeMetricsReportingController.getQoeMetricsRequests(clientId, serviceAccessInformation, entryPoints[0].locator),
             launch?.deliveryProtocols,
-            launch?.multipathMode
+            launch?.multipathMode,
+            serviceAccessInformation.dynamicPolicyInvocationConfiguration,
+            serviceAccessInformation.networkAssistanceConfiguration
         )
         val bundle = Bundle()
         bundle.putParcelable(SessionHandlerBundleKeys.STREAMING_REQUEST, streamingRequest)

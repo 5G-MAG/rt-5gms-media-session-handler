@@ -155,6 +155,39 @@ class UplinkSessionStartUnitTest {
         assertEquals(listOf("c1"), streaming.single().qoeMetricsRequests.map { it.metricsReportingConfigurationId })
     }
 
+    // clause 5.1: the QoS policy and the support for AF-based network assistance accessed at M5u are further passed to the Media Streamer
+    @Test
+    fun case_94053c7ead2b_thePolicyAndNetworkAssistanceConfigurationsAreAlsoPassedToTheMediaStreamer() {
+        af.answer(
+            "GET", "service-access-information/ps1",
+            MediaAfDouble.Response(
+                200,
+                """{"provisioningSessionId": "ps1", "provisioningSessionType": "MS_UPLINK", "streamingAccess": {"entryPoints": [
+                    {"locator": "$first", "protocol": "$interface1"}]},
+                    "dynamicPolicyInvocationConfiguration": {"serverAddresses": ["http://127.0.0.1:1/dp/"],
+                    "policyTemplateBindings": [{"externalReference": "gold", "policyTemplateId": "pt1"}], "sdfMethods": ["SDF_METHOD_5_TUPLE"]},
+                    "networkAssistanceConfiguration": {"serverAddresses": ["http://127.0.0.1:1/na/"]}}"""
+            )
+        )
+        val streaming = ArrayList<StreamingRequest>()
+        recordRequests(streaming)
+        assertTrue(begin())
+        val request = streaming.single()
+        assertEquals("pt1", request.dynamicPolicyInvocationConfiguration!!.policyTemplateBindings.single().policyTemplateId)
+        assertEquals(listOf("http://127.0.0.1:1/dp/"), request.dynamicPolicyInvocationConfiguration!!.serverAddresses)
+        assertEquals(listOf("http://127.0.0.1:1/na/"), request.networkAssistanceConfiguration!!.serverAddresses)
+    }
+
+    // without the two features in the Provisioning Session the request leaves them out
+    @Test
+    fun case_94053c7ead2b_aProvisioningSessionWithoutThePolicyAndNetworkAssistanceFeaturesPassesNeither() {
+        val streaming = ArrayList<StreamingRequest>()
+        recordRequests(streaming)
+        assertTrue(begin())
+        assertNull(streaming.single().dynamicPolicyInvocationConfiguration)
+        assertNull(streaming.single().networkAssistanceConfiguration)
+    }
+
     // clause 12.4: the content delivery preferences of the 3GPP Service URL reach the Media Streamer as they reach the Media Player
     @Test
     fun case_94053c7ead2b_theContentDeliveryPreferencesOfTheUrlArePassedToTheMediaStreamer() {
