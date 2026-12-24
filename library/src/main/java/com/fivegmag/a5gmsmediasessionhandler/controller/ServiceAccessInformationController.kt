@@ -1,5 +1,6 @@
 package com.fivegmag.a5gmsmediasessionhandler.controller
 
+import com.fivegmag.a5gmsmediasessionhandler.network.citingSession
 import android.os.Bundle
 import android.os.Message
 import android.util.Log
@@ -133,9 +134,11 @@ class ServiceAccessInformationController(
     fun setM5Endpoint(clientId: Int, m5BaseUrl: String) {
         Log.i(SessionController.TAG, "Setting M5 endpoint to $m5BaseUrl")
         resetAfterM5Change(clientId)
+        // clause 4.1.3 of TS 26.501: the interactions at M5 cite the media delivery session identifier
         val retrofit = retrofitBuilder
             .baseUrl(m5BaseUrl)
             .build()
+            .citingSession { clientsSessionData[clientId]?.mediaDeliverySessionId }
         clientsSessionData[clientId]?.serviceAccessInformationSessionData?.api =
             retrofit.create(IServiceAccessInformationApi::class.java)
         clientsSessionData[clientId]?.serviceAccessInformationSessionData?.m5BaseUrl = m5BaseUrl

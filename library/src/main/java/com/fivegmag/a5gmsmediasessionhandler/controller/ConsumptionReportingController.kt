@@ -1,5 +1,6 @@
 package com.fivegmag.a5gmsmediasessionhandler.controller
 
+import com.fivegmag.a5gmsmediasessionhandler.network.citingSession
 import android.os.Bundle
 import android.os.Message
 import android.util.Log
@@ -196,7 +197,7 @@ class ConsumptionReportingController(
             )
         }
 
-        val retrofit = serverAddress?.let { retrofitBuilder.baseUrl(it).build() }
+        val retrofit = serverAddress?.let { retrofitBuilder.baseUrl(it).build().citingSession { clientsSessionData[clientId]?.mediaDeliverySessionId } }
         if (retrofit != null) {
             clientsSessionData[clientId]?.consumptionReportingSessionData?.api =
                 retrofit.create(IConsumptionReportingApi::class.java)

@@ -1,5 +1,6 @@
 package com.fivegmag.a5gmsmediasessionhandler.controller
 
+import com.fivegmag.a5gmsmediasessionhandler.network.citingSession
 import android.os.Bundle
 import android.os.Message
 import android.os.Messenger
@@ -108,10 +109,11 @@ class DynamicPolicyController(
         return created
     }
 
-    private fun clientFor(sai: com.fivegmag.a5gmscommonlibrary.models.ServiceAccessInformation, session: ClientSessionData, clientId: Int): DynamicPolicyM5Client? {
+    internal fun clientFor(sai: com.fivegmag.a5gmscommonlibrary.models.ServiceAccessInformation, session: ClientSessionData, clientId: Int): DynamicPolicyM5Client? {
         // clause 9.3.2: one of the serverAddresses of the dynamicPolicyInvocationConfiguration
         val address = sai.dynamicPolicyInvocationConfiguration?.serverAddresses?.firstOrNull() ?: return null
-        val api = retrofitBuilder.baseUrl(if (address.endsWith("/")) address else "$address/").build().create(IDynamicPolicyApi::class.java)
+        val api = retrofitBuilder.baseUrl(if (address.endsWith("/")) address else "$address/").build()
+            .citingSession { clientsSessionData[clientId]?.mediaDeliverySessionId }.create(IDynamicPolicyApi::class.java)
         return DynamicPolicyM5Client(api, bearer(session.accessToken), renewal(clientId, session))
     }
 

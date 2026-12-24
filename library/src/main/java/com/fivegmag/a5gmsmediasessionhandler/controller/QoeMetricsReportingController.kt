@@ -1,5 +1,6 @@
 package com.fivegmag.a5gmsmediasessionhandler.controller
 
+import com.fivegmag.a5gmsmediasessionhandler.network.citingSession
 import android.os.Bundle
 import android.os.Message
 import android.util.Log
@@ -619,7 +620,8 @@ class QoeMetricsReportingController(
             return
         }
 
-        val retrofit = serverAddress?.let { builder.baseUrl(it).build() }
+        // the Media AF at M5 gets the media delivery session identifier in each request (clause 4.1.3 of TS 26.501)
+        val retrofit = serverAddress?.let { builder.baseUrl(it).build().citingSession { clientsSessionData[clientId]?.mediaDeliverySessionId } }
         if (retrofit != null) {
             qoeMetricsReportingSessionDataEntry.api =
                 retrofit.create(IMetricsReportingApi::class.java)

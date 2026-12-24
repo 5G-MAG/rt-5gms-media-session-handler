@@ -1,5 +1,6 @@
 package com.fivegmag.a5gmsmediasessionhandler.controller
 
+import com.fivegmag.a5gmsmediasessionhandler.network.citingSession
 import android.os.Message
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerBundleKeys as Keys
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerMessageTypes
@@ -72,10 +73,11 @@ class NetworkAssistanceController(
         return created
     }
 
-    private fun clientFor(sai: ServiceAccessInformation, session: ClientSessionData, clientId: Int): NetworkAssistanceM5Client? {
+    internal fun clientFor(sai: ServiceAccessInformation, session: ClientSessionData, clientId: Int): NetworkAssistanceM5Client? {
         // clause 9.4.2: one of the serverAddresses of the networkAssistanceConfiguration
         val address = sai.networkAssistanceConfiguration?.serverAddresses?.firstOrNull() ?: return null
-        val api = retrofitBuilder.baseUrl(if (address.endsWith("/")) address else "$address/").build().create(INetworkAssistanceApi::class.java)
+        val api = retrofitBuilder.baseUrl(if (address.endsWith("/")) address else "$address/").build()
+            .citingSession { clientsSessionData[clientId]?.mediaDeliverySessionId }.create(INetworkAssistanceApi::class.java)
         return NetworkAssistanceM5Client(api, bearer(session.accessToken), renewal(clientId, session))
     }
 
