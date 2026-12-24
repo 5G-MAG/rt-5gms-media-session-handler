@@ -7,6 +7,7 @@ import com.fivegmag.a5gmsmediasessionhandler.controller.MbsController
 import com.fivegmag.a5gmsmediasessionhandler.controller.NoMbsClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -187,5 +188,64 @@ class MbsControllerUnitTest {
         controller.update(1, access())
         controller.resetClientSession(1)
         assertNull(controller.manifestOf(1, "https://media.example/live/manifest.mpd"))
+    }
+    // ---- the manifest request follows the availability of the service during the session (clause 4.14 of TS 26.512: "currently available";
+    // "The detailed execution of dynamically handling this decision is left to implementation"; cases df4767aa0e95 and ec02de0295f3)
+
+    private val manifest = "https://media.example/live/manifest.mpd"
+    private val hostedManifest = "http://127.0.0.1:8080/content/live/manifest.mpd"
+
+    @Test
+    fun case_df4767aa0e95_aServiceThatBecomesAvailableOnMbsDuringPlaybackMovesTheManifestRequestToTheMbsClient() {
+        controller.update(1, access(null))
+        controller.manifestAnnounced(1, null)
+        // the Media AF gives updated Service Access Information with the MBS User Service (step 18 of clause 5.12.5.1 of TS 26.501), the service is activated (step 19)
+        mbs.hosted = hostedManifest
+        controller.update(1, access())
+        val change = controller.manifestChange(1, manifest)
+        assertEquals(manifest, change!!.manifestUrl)
+        assertEquals(hostedManifest, change.hostedManifestUrl)
+    }
+
+    @Test
+    fun case_df4767aa0e95_theChangeIsToldOnce() {
+        controller.update(1, access(null))
+        controller.manifestAnnounced(1, null)
+        mbs.hosted = hostedManifest
+        controller.update(1, access())
+        assertNotNull(controller.manifestChange(1, manifest))
+        assertNull(controller.manifestChange(1, manifest))
+    }
+
+    @Test
+    fun case_df4767aa0e95_aServiceThatIsStillOnM4dChangesNothing() {
+        controller.update(1, access(null))
+        controller.manifestAnnounced(1, null)
+        controller.update(1, access(null))
+        assertNull(controller.manifestChange(1, manifest))
+        // the service is active but the MBS Client hosts no manifest: the request stays with the 5GMSd AS
+        controller.update(1, access())
+        assertNull(controller.manifestChange(1, manifest))
+    }
+
+    @Test
+    fun case_df4767aa0e95_aServiceThatLeavesMbsMovesTheManifestRequestBackToTheMediaAs() {
+        mbs.hosted = hostedManifest
+        controller.update(1, access())
+        controller.manifestAnnounced(1, controller.manifestOf(1, manifest))
+        controller.update(1, access(null))
+        val change = controller.manifestChange(1, manifest)
+        assertEquals(manifest, change!!.manifestUrl)
+        assertNull(change.hostedManifestUrl)
+    }
+
+    @Test
+    fun case_df4767aa0e95_aSessionWhoseManifestWasNeverAnnouncedHasNoChange() {
+        mbs.hosted = hostedManifest
+        controller.update(1, access())
+        assertNull(controller.manifestChange(1, manifest))
+        controller.manifestAnnounced(1, null)
+        controller.resetClientSession(1)
+        assertNull(controller.manifestChange(1, manifest))
     }
 }

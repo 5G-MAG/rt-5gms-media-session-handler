@@ -399,6 +399,8 @@ class IncomingMessageHandler(
                 val playbackEntryPoints = if (hostedManifest == null) finalEntryPoints else
                     ArrayList(finalEntryPoints).also { it[0] = it[0].copy(locator = hostedManifest) }
                 notifiedEntryPointUrl = hostedManifest
+                // clause 4.14 of TS 26.512: what the Media Stream Handler is told here is what it is told again when the service gains or loses its MBS User Service
+                mbsController.manifestAnnounced(clientId, hostedManifest)
                 val consumptionRequest =
                     consumptionReportingController.getConsumptionRequest(
                         serviceAccessInformation
@@ -797,6 +799,15 @@ class IncomingMessageHandler(
         )
     }
 
+    /** UPDATE_MANIFEST_LOCATION: the Media Stream Handler is to request the manifest of the media delivery session from the location that the message says */
+    private fun sendManifestLocation(session: ClientSessionData, location: MbsController.ManifestLocation) {
+        val message = Bundle()
+        message.putString(SessionHandlerBundleKeys.MEDIA_DELIVERY_SESSION_IDENTIFIER, session.mediaDeliverySessionId)
+        message.putString(SessionHandlerBundleKeys.MANIFEST_URL, location.manifestUrl)
+        location.hostedManifestUrl?.let { message.putString(SessionHandlerBundleKeys.HOSTED_MANIFEST_URL, it) }
+        outgoingMessageHandler.sendMessage(SessionHandlerMessageTypes.UPDATE_MANIFEST_LOCATION, message, session.messenger)
+    }
+
     /** STREAMING_ACCESS_UPDATED (table 11.2.3-2): the update of the Service Access Information changed the streaming access */
     /** ERROR_SESSION_HANDLING (table 11.2.3-3) for a media delivery session whose access the Media AF refuses */
     private fun notifySessionHandlingError(clientId: Int) {
@@ -813,11 +824,16 @@ class IncomingMessageHandler(
         )
     }
 
-    private fun notifyStreamingAccessUpdated(clientId: Int, streamingAccess: StreamingAccess) {
+    internal fun notifyStreamingAccessUpdated(clientId: Int, streamingAccess: StreamingAccess) {
         val session = clientsSessionData[clientId] ?: return
         if (session.generalStatus == null) return
         mbmsController.update(clientId, streamingAccess)
         mbsController.update(clientId, streamingAccess)
+        // step 19 of clause 5.12.5.1 of TS 26.501 (the Media Session Handler initiates MBS content reception) is the call above; step 20 (once the service is
+        // ready the content delivered on MBS is used by the Media Player) and the other way round when the service leaves MBS: the manifest request follows
+        session.generalStatus?.mediaEntryPointUrl?.let { entryPointUrl ->
+            mbsController.manifestChange(clientId, entryPointUrl)?.let { sendManifestLocation(session, it) }
+        }
         val notification = Bundle()
         notification.putString(
             SessionHandlerBundleKeys.MEDIA_DELIVERY_SESSION_IDENTIFIER,

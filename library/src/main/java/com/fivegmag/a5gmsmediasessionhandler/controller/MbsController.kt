@@ -70,8 +70,36 @@ class MbsController {
         }
     }
 
+    /** The manifest of a media delivery session as the Media Stream Handler is to request it now: at the 5GMSd AS, or (while the service is an MBS User Service) on the Media Server in the MBSTF Client */
+    data class ManifestLocation(val manifestUrl: String, val hostedManifestUrl: String?)
+
+    // what the Media Stream Handler was last told about the manifest of the client: the hosted URL, or null for the 5GMSd AS; a client is here once its session started
+    private val announced = HashMap<Int, String?>()
+
+    /** The Media Stream Handler of the client was given [hostedManifestUrl] (null: the manifest of the 5GMSd AS) when its media delivery session started */
+    fun manifestAnnounced(clientId: Int, hostedManifestUrl: String?) {
+        synchronized(lock) { announced[clientId] = hostedManifestUrl }
+    }
+
+    /**
+     * Clause 4.14 of TS 26.512: the manifest request goes to the Media Server in the MBSTF Client while the service is currently available as an MBS User
+     * Service, and to the 5GMSd AS otherwise; the text leaves the dynamic handling of this decision to the implementation. The location of the manifest of
+     * [mediaEntryPointUrl] (the Media Entry Point as the 5GMSd AS serves it) after the streaming access of the client changed, or null if the Media Stream
+     * Handler already has it. Blocks on the network like [manifestOf].
+     */
+    fun manifestChange(clientId: Int, mediaEntryPointUrl: String): ManifestLocation? {
+        val before = synchronized(lock) { if (!announced.containsKey(clientId)) return null else announced[clientId] }
+        val now = manifestOf(clientId, mediaEntryPointUrl)
+        if (now == before) return null
+        synchronized(lock) { announced[clientId] = now }
+        return ManifestLocation(mediaEntryPointUrl, now)
+    }
+
     /** The media delivery session of the client ends */
-    fun resetClientSession(clientId: Int) = update(clientId, null)
+    fun resetClientSession(clientId: Int) {
+        synchronized(lock) { announced.remove(clientId) }
+        update(clientId, null)
+    }
 
     fun reset() {
         for (clientId in synchronized(lock) { activated.keys.toList() }) resetClientSession(clientId)
