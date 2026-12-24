@@ -176,6 +176,8 @@ class IncomingMessageHandler(
 
                     EdgeApplicationClientMessageTypes.AC_REGISTRATION_DEREGISTER -> edgeApplicationClientController.handleAcRegistrationDeregister(msg)
 
+                    EdgeApplicationClientMessageTypes.EAS_DISCOVERY_REQUEST -> edgeApplicationClientController.handleEasDiscoveryRequest(msg)
+
                     SessionHandlerMessageTypes.REPORT_QOE_METRICS -> handleReportQoeMetricsMessage(
                         msg
                     )
@@ -972,7 +974,7 @@ class IncomingMessageHandler(
         notificationChannelController.initialize(configurationProperties)
         edgeController = EdgeController()
         edgeController.initialize(configurationProperties) { context }
-        edgeApplicationClientController = EdgeApplicationClientController(clientsSessionData, outgoingMessageHandler, EdgeApplicationClients())
+        edgeApplicationClientController = EdgeApplicationClientController(clientsSessionData, outgoingMessageHandler, EdgeApplicationClients(edgeController))
         dynamicPolicyController.subscribeTopic = notificationChannelController::subscribe
         dynamicPolicyController.unsubscribeTopic = notificationChannelController::unsubscribe
         networkAssistanceController.subscribeTopic = notificationChannelController::subscribe

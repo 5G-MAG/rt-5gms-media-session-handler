@@ -8,6 +8,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /** The output of an operation of the EDGE-5 API: the successful response, or the failure response with its cause (the information flows of clause 8.14.3 of TS 23.558) */
 sealed class EdgeAcOutcome<out T> {
@@ -37,6 +38,9 @@ data class AcRegistrationUpdateRequest(
     val ecsInformation: List<EcsConfigurationInformation>?
 )
 
+/** The EAS discovery request (table 8.14.3.8-1): the AC profile and the EAS characteristics as the application gave them */
+data class EasDiscoveryRequest(val acProfile: String?, val securityCredentials: String?, val easCharacteristics: String?)
+
 /** The successful AC registration update response (table 8.14.3.5-1) */
 data class AcRegistrationUpdateResponse(val allowedServices: List<String>, val expirationTime: String? = null)
 
@@ -44,6 +48,7 @@ data class AcRegistrationUpdateResponse(val allowedServices: List<String>, val e
 data class AcRegistration(
     val id: String,
     val owner: Int,
+    val sequence: Long,
     val acProfile: JsonObject,
     val easCharacteristics: JsonArray?,
     val requestedServices: List<String>,
@@ -63,7 +68,7 @@ data class AcRegistration(
  *   unregisters from the Media Session Handler;
  * - the cause of a failure response is a text, because the clause gives no values for it.
  */
-class EdgeApplicationClients {
+class EdgeApplicationClients(private val edge: EdgeController) {
     companion object {
         /** The EEC services that this EEC handles: EAS discovery. The EAS dynamic information and the ACR need the EDGE-1 operations that this EEC does not have */
         val SUPPORTED_SERVICES = listOf(EecServices.EAS_DISCOVERY)
@@ -73,6 +78,7 @@ class EdgeApplicationClients {
     }
 
     private val registrations = ConcurrentHashMap<String, AcRegistration>()
+    private val sequence = AtomicLong()
 
     /** The registration of the client with this identifier, or null when there is none or when another client made it */
     fun registrationOf(owner: Int, registrationId: String): AcRegistration? = registrations[registrationId]?.takeIf { it.owner == owner }
@@ -85,7 +91,7 @@ class EdgeApplicationClients {
         if (information is EdgeAcOutcome.Failure) return information
         val (profile, characteristics) = (information as EdgeAcOutcome.Success).value
         val registration = AcRegistration(
-            UUID.randomUUID().toString(), owner, profile!!, characteristics, request.requestedServices.orEmpty(), request.ecsInformation.orEmpty()
+            UUID.randomUUID().toString(), owner, sequence.incrementAndGet(), profile!!, characteristics, request.requestedServices.orEmpty(), request.ecsInformation.orEmpty()
         )
         registrations[registration.id] = registration
         return EdgeAcOutcome.Success(AcRegistrationResponse(registration.id, SUPPORTED_SERVICES))
@@ -121,6 +127,61 @@ class EdgeApplicationClients {
         registrationOf(owner, id) ?: return EdgeAcOutcome.Failure("The AC registration $id does not exist")
         registrations.remove(id)
         return EdgeAcOutcome.Success(Unit)
+    }
+
+    /**
+     * Eeec_EASDiscovery_Request (clause 8.14.2.3): the EEC checks the credentials, validates the request, asks the servers for the EAS and answers with
+     * the EAS profiles of the EAS that it found, as the JSON array of the DiscoveredEas of TS 24.558 with the eas and the lifeTime (the information
+     * elements of table 8.14.3.9-1), or with the cause of the failure. Blocks on the network, so it belongs on a background thread.
+     *
+     * The EEC may form the EAS discovery request from the AC profile and the EAS characteristics of the request (step 3), and may use what the AC
+     * registered when the request has nothing but the identity of the AC; it then also asks the ECS that the AC gave (clause 8.3.2.1), the ECS of
+     * the device without one. The preferred ECSP list is not in the AC characteristics of the discovery request (clause 6.3.5.2.6 of TS 24.558).
+     * The EEC gives no location of the UE to the servers, which is what the user privacy requirement of step 3 asks of it. Further choices (the
+     * specification is silent): the EEC does not select among the EAS that the Edge Enabler Server lists (the response has a list), it asks the
+     * Edge Enabler Servers one after the other and takes the first that lists any EAS, and it does not cache the answers.
+     */
+    fun discoverEas(owner: Int, request: EasDiscoveryRequest): EdgeAcOutcome<String> {
+        credentialsFailure(request.securityCredentials)?.let { return EdgeAcOutcome.Failure(it) }
+        if (request.acProfile == null) return EdgeAcOutcome.Failure(AC_PROFILE_INVALID)
+        val information = validate(request.acProfile, request.easCharacteristics, null, null)
+        if (information is EdgeAcOutcome.Failure) return information
+        val (profile, characteristics) = (information as EdgeAcOutcome.Success).value
+        val acId = profile!!.get("acId").asString
+        val registered = registrations.values.filter { it.owner == owner && it.acProfile.get("acId").asString == acId }.maxByOrNull { it.sequence }
+        val onlyTheAcId = profile.entrySet().all { it.key == "acId" } && characteristics == null
+        val effectiveProfile = if (onlyTheAcId && registered != null) registered.acProfile else profile
+        val effectiveCharacteristics = if (onlyTheAcId && registered != null) registered.easCharacteristics else characteristics
+        val filter = JsonObject().apply {
+            add("acChars", JsonArray().apply {
+                add(JsonObject().apply {
+                    add("acProf", JsonObject().apply { effectiveProfile.entrySet().filter { it.key != "prefEcsps" }.forEach { add(it.key, it.value) } })
+                })
+            })
+            effectiveCharacteristics?.let { add("easChars", it) }
+        }
+        val ecsRoots = registered?.ecsInformation.orEmpty().map { apiRootOf(it) }
+        return when (val found = edge.discoverEasFor(ecsRoots, effectiveProfile, filter)) {
+            is EdgeAcOutcome.Failure -> found
+            is EdgeAcOutcome.Success -> EdgeAcOutcome.Success(JsonArray().apply {
+                found.value.forEach { eas ->
+                    add(JsonObject().apply {
+                        add("eas", eas.get("eas"))
+                        eas.get("lifeTime")?.let { add("lifeTime", it) }
+                    })
+                }
+            }.toString())
+        }
+    }
+
+    /** The apiRoot of an ECS from its ECS address (a URI, an FQDN or an IP address): a URI as it is, otherwise the address with the https scheme */
+    private fun apiRootOf(ecs: EcsConfigurationInformation): String {
+        val address = ecs.ecsAddress.trim()
+        return when {
+            address.contains("://") -> address.trimEnd('/')
+            address.count { it == ':' } > 1 -> "https://[$address]"
+            else -> "https://$address"
+        }
     }
 
     /** A client that unregisters from the Media Session Handler leaves no AC registration behind */

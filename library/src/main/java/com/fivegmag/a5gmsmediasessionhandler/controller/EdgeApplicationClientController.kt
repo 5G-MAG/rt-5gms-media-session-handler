@@ -11,6 +11,7 @@ import com.fivegmag.a5gmscommonlibrary.models.EcsConfigurationInformation
 import com.fivegmag.a5gmsmediasessionhandler.models.ClientSessionData
 import com.fivegmag.a5gmsmediasessionhandler.service.OutgoingMessageHandler
 import com.fivegmag.a5gmsmediasessionhandler.service.toBundle
+import java.util.concurrent.Executors
 
 /**
  * The messages of the EDGE-5 API of the EEC (clause 8.14.4 of TS 23.558): an operation arrives as a message of the Messenger of the Media
@@ -27,6 +28,10 @@ class EdgeApplicationClientController(
     companion object {
         const val TAG = "5GMS-EdgeApplicationClientController"
     }
+
+    /** Where the operations run that ask servers and so must not block the Messenger of the Media Session Handler */
+    var background: (Runnable) -> Unit = { task -> worker.execute(task) }
+    private val worker = Executors.newSingleThreadExecutor { task -> Thread(task, "EdgeApplicationClients").also { it.isDaemon = true } }
 
     /** Eeec_ACRegistration_Request (clause 8.14.4.2.1) */
     fun handleAcRegistrationRequest(msg: Message) {
@@ -85,6 +90,29 @@ class EdgeApplicationClientController(
             is EdgeAcOutcome.Failure -> failure(outcome.cause)
         }
         reply(EdgeApplicationClientMessageTypes.AC_REGISTRATION_DEREGISTER_REPLY, answer, replyTo(msg, clientId))
+    }
+
+    /** Eeec_EASDiscovery_Request (clause 8.14.4.3.1) */
+    fun handleEasDiscoveryRequest(msg: Message) {
+        val clientId = ClientKey.of(msg)
+        val data: Bundle = msg.data
+        val request = EasDiscoveryRequest(
+            data.getString(Keys.AC_PROFILE),
+            data.getString(Keys.SECURITY_CREDENTIALS),
+            data.getString(Keys.EAS_CHARACTERISTICS)
+        )
+        val replyTo = replyTo(msg, clientId)
+        background(Runnable {
+            val answer = try {
+                when (val outcome = clients.discoverEas(clientId, request)) {
+                    is EdgeAcOutcome.Success -> mapOf<String, Any?>(SessionHandlerBundleKeys.SUCCEEDED to true, Keys.DISCOVERED_EAS to outcome.value)
+                    is EdgeAcOutcome.Failure -> failure(outcome.cause)
+                }
+            } catch (e: Exception) {
+                failure("The EAS discovery failed: " + e.message)
+            }
+            reply(EdgeApplicationClientMessageTypes.EAS_DISCOVERY_REQUEST_REPLY, answer, replyTo)
+        })
     }
 
     private fun failure(cause: String) = mapOf<String, Any?>(SessionHandlerBundleKeys.SUCCEEDED to false, Keys.CAUSE to cause)

@@ -10,6 +10,7 @@ import com.fivegmag.a5gmscommonlibrary.models.EcsConfigurationInformation
 import com.fivegmag.a5gmsmediasessionhandler.controller.AcRegistrationRequest
 import com.fivegmag.a5gmsmediasessionhandler.controller.EdgeAcOutcome
 import com.fivegmag.a5gmsmediasessionhandler.controller.EdgeApplicationClients
+import com.fivegmag.a5gmsmediasessionhandler.controller.EdgeController
 import com.fivegmag.a5gmsmediasessionhandler.models.ClientSessionData
 import com.fivegmag.a5gmsmediasessionhandler.service.IncomingMessageHandler
 import com.fivegmag.a5gmsmediasessionhandler.service.OutgoingMessageHandler
@@ -32,7 +33,7 @@ import java.util.Properties
  * authorized for, or with the cause of the failure.
  */
 class EdgeAcRegistrationUnitTest {
-    private val clients = EdgeApplicationClients()
+    private val clients = EdgeApplicationClients(EdgeController())
     private val profile = """{"acId": "com.example.player", "acType": "media"}"""
 
     private fun request(

@@ -10,6 +10,7 @@ import com.fivegmag.a5gmsmediasessionhandler.controller.AcRegistrationRequest
 import com.fivegmag.a5gmsmediasessionhandler.controller.AcRegistrationUpdateRequest
 import com.fivegmag.a5gmsmediasessionhandler.controller.EdgeAcOutcome
 import com.fivegmag.a5gmsmediasessionhandler.controller.EdgeApplicationClients
+import com.fivegmag.a5gmsmediasessionhandler.controller.EdgeController
 import com.fivegmag.a5gmsmediasessionhandler.models.ClientSessionData
 import com.fivegmag.a5gmsmediasessionhandler.service.IncomingMessageHandler
 import com.fivegmag.a5gmsmediasessionhandler.service.OutgoingMessageHandler
@@ -31,7 +32,7 @@ import java.util.Properties
  * that unregisters from the Media Session Handler leaves no registration behind.
  */
 class EdgeAcDeregistrationUnitTest {
-    private val clients = EdgeApplicationClients()
+    private val clients = EdgeApplicationClients(EdgeController())
     private val profile = """{"acId": "com.example.player"}"""
     private fun register(owner: Int = 1) =
         (clients.register(owner, AcRegistrationRequest(profile, "credentials", null, null, null)) as EdgeAcOutcome.Success).value.registrationId

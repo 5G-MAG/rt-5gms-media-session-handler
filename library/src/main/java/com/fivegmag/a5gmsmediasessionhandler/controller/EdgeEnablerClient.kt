@@ -58,9 +58,15 @@ class EdgeProtocolException(val status: Int, val problemCause: String?, message:
 class EdgeEnablerClient(private val http: OkHttpClient, private val eecId: String) {
     private val jsonType = "application/json".toMediaType()
 
-    /** EDGE-4: the Edge Enabler Servers of the EDNs that the Edge Configuration Server provisions; empty when none matches (204) */
-    fun requestServiceProvisioning(ecsApiRoot: String): List<EesInfo> {
-        val body = JsonObject().apply { addProperty("eecId", eecId) }
+    /**
+     * EDGE-4: the Edge Enabler Servers of the EDNs that the Edge Configuration Server provisions; empty when none matches (204). The AC profiles, as
+     * the JSON of ACProfile, tell the Edge Configuration Server which services the EEC wants to connect to (acProfs of ECSServProvReq).
+     */
+    fun requestServiceProvisioning(ecsApiRoot: String, acProfiles: List<JsonObject> = emptyList()): List<EesInfo> {
+        val body = JsonObject().apply {
+            addProperty("eecId", eecId)
+            if (acProfiles.isNotEmpty()) add("acProfs", JsonArray().apply { acProfiles.forEach { add(it) } })
+        }
         val answer = call(post("${ecsApiRoot.trimEnd('/')}/eecs-serviceprovisioning/v1/request", body), "service provisioning") ?: return emptyList()
         val servers = ArrayList<EesInfo>()
         for (edn in answer.json.arrayOf("ednCnfgInfo")) {
@@ -119,6 +125,20 @@ class EdgeEnablerClient(private val http: OkHttpClient, private val eecId: Strin
                 it.asJsonObject.get("eesEndPt")?.takeIf { e -> e.isJsonObject }?.asJsonObject?.toEndpoint()
             )
         }
+    }
+
+    /**
+     * EDGE-1: the EAS that match the EAS discovery filter (the JSON of EasDiscoveryFilter), as the DiscoveredEas objects that the Edge Enabler Server
+     * answers with, whole; an element without the EAS profile is left out.
+     */
+    fun discoverWithFilter(eesApiRoot: String, filter: JsonObject): List<JsonObject> {
+        val body = JsonObject().apply {
+            add("requestorId", JsonObject().apply { addProperty("eecId", eecId) })
+            add("easDiscoveryFilter", filter)
+        }
+        val answer = call(post("${eesApiRoot.trimEnd('/')}/eees-easdiscovery/v1/eas-profiles/request-discovery", body), "EAS discovery")
+            ?: return emptyList()
+        return answer.json.arrayOf("discoveredEas").map { it.asJsonObject }.filter { it.get("eas")?.isJsonObject == true }
     }
 
     private class Answer(val status: Int, val json: JsonObject, val location: String?)

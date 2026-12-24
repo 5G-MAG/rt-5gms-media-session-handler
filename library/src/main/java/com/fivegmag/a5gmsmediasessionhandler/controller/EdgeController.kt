@@ -3,6 +3,7 @@ package com.fivegmag.a5gmsmediasessionhandler.controller
 import android.util.Log
 import com.fivegmag.a5gmscommonlibrary.models.ServiceAccessInformation
 import com.fivegmag.a5gmscommonlibrary.session.HostRecord
+import com.google.gson.JsonObject
 import okhttp3.OkHttpClient
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -142,6 +143,56 @@ class EdgeController(private var httpClient: OkHttpClient = OkHttpClient()) {
             Log.w(TAG, "The Edge Configuration Server gave no Edge Enabler Server: " + e.message)
         }
         return null
+    }
+
+    /**
+     * The EAS discovery for an Application Client (clause 8.14.2.3 of TS 23.558, step 3): the EEC asks the Edge Configuration Server for an Edge
+     * Enabler Server (the first of [ecsApiRoots] that gives one, the one of the device without any), registers with the Edge Enabler Server where
+     * the Edge Configuration Server says so, asks it for the EAS that match the filter (the JSON of EasDiscoveryFilter) and ends the registration
+     * again. The answer is the DiscoveredEas objects of the first Edge Enabler Server that lists any, or the reason that nothing was found. Blocks on
+     * the network, so it belongs on a background thread.
+     */
+    fun discoverEasFor(ecsApiRoots: List<String>, acProfile: JsonObject, filter: JsonObject): EdgeAcOutcome<List<JsonObject>> {
+        val roots = ecsApiRoots.filter { it.isNotBlank() }.ifEmpty { listOfNotNull(ecsApiRoot?.takeIf { it.isNotBlank() }) }
+        if (roots.isEmpty()) return EdgeAcOutcome.Failure("No Edge Configuration Server is configured")
+        val eec = EdgeEnablerClient(httpClient, eecId)
+        var reason = "The Edge Configuration Server gave no Edge Enabler Server"
+        for (ecs in roots) {
+            val servers = try {
+                eec.requestServiceProvisioning(ecs, listOf(acProfile))
+            } catch (e: Exception) {
+                reason = e.message ?: reason
+                continue
+            }
+            for (ees in servers) {
+                val root = ees.endPt?.apiRoot() ?: continue
+                try {
+                    val found = discoverWithFilterAt(eec, root, ees.eecRegConf, filter)
+                    if (found.isNotEmpty()) return EdgeAcOutcome.Success(found)
+                    reason = "The Edge Enabler Server $root has no EAS for the request"
+                } catch (e: Exception) {
+                    reason = e.message ?: reason
+                }
+            }
+        }
+        return EdgeAcOutcome.Failure(reason)
+    }
+
+    private fun discoverWithFilterAt(eec: EdgeEnablerClient, eesApiRoot: String, registrationConfigured: Boolean, filter: JsonObject): List<JsonObject> {
+        var registration: EecRegistration? = null
+        try {
+            if (registrationConfigured) registration = eec.register(eesApiRoot)
+            return try {
+                eec.discoverWithFilter(eesApiRoot, filter)
+            } catch (e: EdgeProtocolException) {
+                // the Edge Enabler Server wants the EEC registered before it answers (the cause REGISTRATION_REQUIRED of TS 24.558)
+                if (e.status != 403 || e.problemCause != "REGISTRATION_REQUIRED" || registration != null) throw e
+                registration = eec.register(eesApiRoot)
+                eec.discoverWithFilter(eesApiRoot, filter)
+            }
+        } finally {
+            release(eesApiRoot, registration, eec)
+        }
     }
 
     private fun discoverAt(eec: EdgeEnablerClient, eesApiRoot: String, registrationConfigured: Boolean, template: com.fivegmag.a5gmscommonlibrary.models.EasDiscoveryTemplate): EdgeSelection? {

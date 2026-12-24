@@ -13,6 +13,7 @@ import com.fivegmag.a5gmsmediasessionhandler.controller.AcRegistrationUpdateRequ
 import com.fivegmag.a5gmsmediasessionhandler.controller.AcRegistrationUpdateResponse
 import com.fivegmag.a5gmsmediasessionhandler.controller.EdgeAcOutcome
 import com.fivegmag.a5gmsmediasessionhandler.controller.EdgeApplicationClients
+import com.fivegmag.a5gmsmediasessionhandler.controller.EdgeController
 import com.fivegmag.a5gmsmediasessionhandler.models.ClientSessionData
 import com.fivegmag.a5gmsmediasessionhandler.service.IncomingMessageHandler
 import com.fivegmag.a5gmsmediasessionhandler.service.OutgoingMessageHandler
@@ -33,7 +34,7 @@ import java.util.Properties
  * registered; the answer is the list of EEC services that the AC is authorized for, or the cause of the failure.
  */
 class EdgeAcRegistrationUpdateUnitTest {
-    private val clients = EdgeApplicationClients()
+    private val clients = EdgeApplicationClients(EdgeController())
     private val profile = """{"acId": "com.example.player", "acType": "media"}"""
     private val ecs = listOf(EcsConfigurationInformation("https://ecs.example", "ecsp-1"))
     private val registrationId = (clients.register(
