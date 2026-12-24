@@ -33,6 +33,7 @@ import com.fivegmag.a5gmsmediasessionhandler.controller.ConsumptionReportingCont
 import com.fivegmag.a5gmsmediasessionhandler.controller.EdgeApplicationClientController
 import com.fivegmag.a5gmsmediasessionhandler.controller.EdgeApplicationClients
 import com.fivegmag.a5gmsmediasessionhandler.controller.EdgeController
+import com.fivegmag.a5gmsmediasessionhandler.controller.DeliveryNetworkPolicy
 import com.fivegmag.a5gmsmediasessionhandler.controller.DynamicPolicyController
 import com.fivegmag.a5gmsmediasessionhandler.controller.ImplicitLaunch
 import com.fivegmag.a5gmsmediasessionhandler.controller.MbmsController
@@ -96,7 +97,9 @@ class IncomingMessageHandler(
     private lateinit var edgeController: EdgeController
     private lateinit var edgeApplicationClientController: EdgeApplicationClientController
     private val mbmsController = MbmsController()
-    private val mbsController = MbsController()
+    // clause 5.12.4.1 of TS 26.501: the delivery network of a hybrid service is selected according to reception conditions, user preferences or other policies
+    private val deliveryNetworkPolicy = DeliveryNetworkPolicy()
+    private val mbsController = MbsController(deliveryNetworkPolicy)
     // the clients whose media delivery session was launched implicitly; the session ends when the client is inactive (clause 5.4.2.2)
     private val inactivityWatch = InactivityWatch(ImplicitLaunch.INACTIVITY_PERIOD_MS) { clientId ->
         CoroutineScope(Dispatchers.Main).launch { handleInactiveClient(clientId) }
@@ -127,6 +130,8 @@ class IncomingMessageHandler(
                     )
 
                     SessionHandlerMessageTypes.SET_M5_ENDPOINT -> handleSetM5Endpoint(msg)
+
+                    SessionHandlerMessageTypes.SET_DELIVERY_NETWORK_PREFERENCE -> handleSetDeliveryNetworkPreference(msg)
 
                     SessionHandlerMessageTypes.CREATE_MEDIA_DELIVERY_SESSION -> handleCreateMediaDeliverySession(
                         msg
@@ -209,6 +214,7 @@ class IncomingMessageHandler(
         resetClientSession(clientId)
         edgeApplicationClientController.unregisterClient(clientId)
         sessionController.unregisterClient(clientId)
+        deliveryNetworkPolicy.clientGone(clientId)
     }
 
     private fun resetClientSession(clientId: Int) {
@@ -233,6 +239,7 @@ class IncomingMessageHandler(
         edgeApplicationClientController.reset()
         mbmsController.reset()
         mbsController.reset()
+        deliveryNetworkPolicy.reset()
         networkAssistanceController.reset()
         dynamicPolicyController.reset()
         sessionController.reset()
@@ -412,7 +419,8 @@ class IncomingMessageHandler(
                 // steps 11 to 15, 22 and 23 of clause 8.1 of TS 26.501: edge resources are discovered before the media transfer; a failure leaves the session as it is
                 withContext(Dispatchers.IO) { edgeController.discover(clientId, serviceAccessInformation, mediaEntryPointUrl) }
                 // clause 4.6.2.5 of TS 26.501: a service that is also distributed via eMBMS makes the Media Session Handler invoke the MBMS Client
-                mbmsController.update(clientId, serviceAccessInformation.streamingAccess)
+                // (a client that prefers unicast does not use it: clause 5.10.5.1 of TS 26.501, the user preferences)
+                mbmsController.update(clientId, serviceAccessInformation.streamingAccess?.takeIf { deliveryNetworkPolicy.broadcastAllowed(clientId) })
                 // clause 4.13 of TS 26.512: the manifest request goes to the MBMS Client when the service is an MBMS User Service, otherwise to the 5GMSd AS over M4d
                 val mbmsManifest = withContext(Dispatchers.IO) { mbmsController.manifestOf(clientId, finalEntryPoints[0].contentType) }
                 // clause 4.9.2.5 of TS 26.501: a service that is also distributed via MBS makes the Media Session Handler invoke the MBS Client
@@ -851,7 +859,7 @@ class IncomingMessageHandler(
     internal fun notifyStreamingAccessUpdated(clientId: Int, streamingAccess: StreamingAccess) {
         val session = clientsSessionData[clientId] ?: return
         if (session.generalStatus == null) return
-        mbmsController.update(clientId, streamingAccess)
+        mbmsController.update(clientId, streamingAccess.takeIf { deliveryNetworkPolicy.broadcastAllowed(clientId) })
         mbsController.update(clientId, streamingAccess)
         // step 19 of clause 5.12.5.1 of TS 26.501 (the Media Session Handler initiates MBS content reception) is the call above; step 20 (once the service is
         // ready the content delivered on MBS is used by the Media Player) and the other way round when the service leaves MBS: the manifest request follows
@@ -888,6 +896,37 @@ class IncomingMessageHandler(
         )
     }
 
+    /**
+     * SET_DELIVERY_NETWORK_PREFERENCE: the user preference of the sender for the delivery network (see [DeliveryNetworkPolicy]). The service is activated or
+     * deactivated at the MBS Client accordingly and the Media Stream Handler is told where the manifest is requested now when that changed; the answers of the
+     * MBS Client come over the network, so this is done off the thread of the message.
+     */
+    private fun handleSetDeliveryNetworkPreference(msg: Message) {
+        val clientId = ClientKey.of(msg)
+        val preference = msg.data.getString(SessionHandlerBundleKeys.DELIVERY_NETWORK_PREFERENCE)
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                applyDeliveryNetworkPreference(clientId, preference)
+            } catch (e: Exception) {
+                Log.w(TAG, "The delivery network preference could not be applied: " + e.message)
+            }
+        }
+    }
+
+    /** Takes the preference of the client and brings the MBS Client and the manifest request in line with it; false when [preference] is not one of the values. Blocks on the network. */
+    internal fun applyDeliveryNetworkPreference(clientId: Int, preference: String?): Boolean {
+        if (!deliveryNetworkPolicy.set(clientId, preference)) {
+            Log.w(TAG, "The delivery network preference $preference is not one of the values, it is ignored")
+            return false
+        }
+        mbsController.preferenceChanged(clientId)
+        val session = clientsSessionData[clientId] ?: return true
+        session.generalStatus?.mediaEntryPointUrl?.let { entryPointUrl ->
+            mbsController.manifestChange(clientId, entryPointUrl)?.let { sendManifestLocation(session, it) }
+        }
+        return true
+    }
+
     private fun handleSetM5Endpoint(msg: Message) {
         serviceAccessInformationController.setM5Endpoint(msg)
     }
@@ -914,6 +953,10 @@ class IncomingMessageHandler(
         consumptionReportingController.initialize()
         // the MBS Client of the device, reached through its local API (see LocalApiMbsClient); without the property the MBS Client is the one that the integrator installs
         configurationProperties.getProperty("mbsClientLocalApi")?.trim()?.takeIf { it.isNotEmpty() }?.let { MbsClients.current = LocalApiMbsClient(it) }
+        // the delivery network of a client that gave no preference: AUTOMATIC (the MBS User Service whenever the service is available as one) or UNICAST
+        configurationProperties.getProperty("deliveryNetworkPreference")?.trim()?.let {
+            if (!deliveryNetworkPolicy.setDefault(it)) Log.w(TAG, "deliveryNetworkPreference $it is not one of the values, AUTOMATIC stays")
+        }
         configurationProperties.getProperty("mbmsStartTimeout")?.toLongOrNull()?.takeIf { it >= 0 }?.let { mbmsController.startTimeoutMillis = it }
         configurationProperties.getProperty("maxStoredReports")?.toIntOrNull()?.let { consumptionReportingController.maxStoredReports = it }
         configurationProperties.getProperty("reportRetrySeconds")?.toLongOrNull()?.let { consumptionReportingController.retryDefaultSeconds = it }

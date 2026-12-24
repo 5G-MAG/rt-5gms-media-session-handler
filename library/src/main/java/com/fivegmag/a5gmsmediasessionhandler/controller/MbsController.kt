@@ -12,8 +12,12 @@ import com.fivegmag.a5gmscommonlibrary.models.StreamingAccess
  *
  * The UE is MBS-capable when the MBS Client accepts the activation; otherwise the session goes on over M4d alone. The MBS Client is told once
  * for each service: media delivery sessions that name the same service share its activation, which ends with the last of them.
+ *
+ * The [policy] decides whether the content of the MBS User Service may be used for a client at all (clause 5.12.4.1 of TS 26.501: the delivery network is
+ * selected according to reception conditions, user preferences or other policies): a client that prefers unicast has the service neither activated nor
+ * its manifest hosted by the MBS Client, and when its preference changes [preferenceChanged] brings the activation in line with it.
  */
-class MbsController {
+class MbsController(private val policy: DeliveryNetworkPolicy = DeliveryNetworkPolicy()) {
     companion object {
         const val TAG = "5GMS-MbsController"
     }
@@ -24,10 +28,18 @@ class MbsController {
     private val lock = Any()
     // the media delivery sessions that have a service activated for them, by client
     private val activated = HashMap<Int, String>()
+    // the streaming access that each client was last given, whatever the policy made of it
+    private val latest = HashMap<Int, StreamingAccess>()
+
+    /** The preference of the client changed: the activation follows it (the manifest is looked at by [manifestChange]) */
+    fun preferenceChanged(clientId: Int) {
+        update(clientId, synchronized(lock) { latest[clientId] })
+    }
 
     /** The media delivery session of the client starts, or its streaming access changes (null: it has none); the invocation follows the identifier */
     fun update(clientId: Int, streamingAccess: StreamingAccess?) {
-        val identifier = streamingAccess?.mbsExternalServiceIdentifier?.takeIf { it.isNotBlank() }
+        synchronized(lock) { if (streamingAccess == null) latest.remove(clientId) else latest[clientId] = streamingAccess }
+        val identifier = streamingAccess?.mbsExternalServiceIdentifier?.takeIf { it.isNotBlank() && policy.broadcastAllowed(clientId) }
         var stale: String? = null
         var shared = false
         synchronized(lock) {
@@ -61,7 +73,7 @@ class MbsController {
      * the manifest, otherwise to the 5GMSd AS over M4d (null). Blocks on the network, so it belongs on a background thread.
      */
     fun manifestOf(clientId: Int, mediaEntryPointUrl: String): String? {
-        if (synchronized(lock) { activated[clientId] } == null) return null
+        if (synchronized(lock) { activated[clientId] } == null || !policy.broadcastAllowed(clientId)) return null
         return try {
             client().manifestLocator(mediaEntryPointUrl)
         } catch (e: Exception) {
