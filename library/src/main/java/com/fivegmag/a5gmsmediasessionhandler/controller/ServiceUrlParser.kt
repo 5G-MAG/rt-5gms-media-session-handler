@@ -60,7 +60,7 @@ data class ServiceUrl(
  * - A service type other than ms is well-formed but not supported (clause 6.3); the case of the label is significant, as in any path.
  * - For ms the service_id is required (table 12.4-1), although the ABNF makes it optional.
  * - A known parameter without value, a repeated single-occurrence parameter, a malformed af-host-address, a media-entry-point that is not an
- *   absolute URL and a client-data-reporting-mode outside the enumeration are errors. Parameters not specified in table 12.4-1 are ignored
+ *   absolute URL, a profile that is not a URI and a client-data-reporting-mode outside the enumeration are errors. Parameters not specified in table 12.4-1 are ignored
  *   (clause 4.8.3.3).
  * - The scheme of {apiRoot} at M5 is the scheme of the 3GPP Service URL; a port that is the default of that scheme is left out.
  */
@@ -94,6 +94,7 @@ object ServiceUrlParser {
     private const val LABEL = "[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
     private val HOSTNAME = Regex("^(?=.{1,253}$)$LABEL(\\.$LABEL)*$")
     private val ABSOLUTE_URL = Regex("^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]+([/?#].*)?$")
+    private val URI_SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")
 
     /** Decomposes the URL; the reason tells whether the Media Session Handler accepts it and, if not, why not */
     fun parse(url: String): ServiceUrl {
@@ -200,6 +201,8 @@ object ServiceUrlParser {
         val mode = valuesOf(query, PARAM_CLIENT_DATA_REPORTING_MODE).firstOrNull()
         // table 12.4-1 media-entry-point: a fully qualified URL
         if (mediaEntryPoint != null && !isAbsoluteUrl(mediaEntryPoint)) return null
+        // table 12.4-1 profile: the term identifier is formatted as a URI
+        if (profiles.any { !isUri(it) }) return null
         // clause 4.8.3.3 step 3: estimated-volume requires service-operation-point
         if (estimatedVolume != null && serviceOperationPoint == null) return null
         // table 12.4-1: content-type and profile are an error together with media-entry-point
@@ -221,6 +224,10 @@ object ServiceUrlParser {
 
     private fun isAbsoluteUrl(value: String) =
         ABSOLUTE_URL.matches(value) && conforms(value) { isUnreserved(it) || it in ":/?#[]@" || isSubDelim(it) }
+
+    // a URI of RFC 3986 section 3: a scheme, a colon and the rest, whose characters are those of the URI or percent-encoded octets
+    private fun isUri(value: String) =
+        URI_SCHEME.containsMatchIn(value) && conforms(value) { isUnreserved(it) || it in ":/?#[]@" || isSubDelim(it) }
 
     // characters of RFC 3986: unreserved, sub-delims and pchar
     private fun isUnreserved(c: Char) = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c in "-._~"

@@ -193,6 +193,21 @@ class ServiceUrlParserUnitTest {
         assertEquals(ServiceUrlReason.INVALID_PARAMETERS, reason("$base?media-entry-point="))
     }
 
+    // table 12.4-1: the term identifier of profile is formatted as a URI according to RFC 3986 (a scheme, then the rest of the URI)
+    @Test
+    fun case_2e2e95c1bc01_aProfileThatIsNotAUriIsAnError() {
+        assertEquals(listOf("urn:mpeg:dash:profile:isoff-live:2011"), ServiceUrlParser.parse("$base?profile=urn%3Ampeg%3Adash%3Aprofile%3Aisoff-live%3A2011").launch!!.profiles)
+        assertEquals(listOf("http://dashif.org/guidelines/dash#live"), ServiceUrlParser.parse("$base?profile=http%3A%2F%2Fdashif.org%2Fguidelines%2Fdash%23live").launch!!.profiles)
+        // no scheme
+        assertEquals(ServiceUrlReason.INVALID_PARAMETERS, reason("$base?profile=isoff-live"))
+        assertEquals(ServiceUrlReason.INVALID_PARAMETERS, reason("$base?profile=%2Fprofiles%2Flive"))
+        // a character that RFC 3986 does not allow, and a percent sign that starts no octet
+        assertEquals(ServiceUrlReason.INVALID_PARAMETERS, reason("$base?profile=urn%3Aexample%3Aa%20b"))
+        assertEquals(ServiceUrlReason.INVALID_PARAMETERS, reason("$base?profile=urn%3Aexample%3A100%25"))
+        // one bad value among good ones
+        assertEquals(ServiceUrlReason.INVALID_PARAMETERS, reason("$base?profile=urn%3Ap%3Aa&profile=live"))
+    }
+
     // clause 4.8.3.3: URL query parameters not specified in clause 12.4 may be ignored
     @Test
     fun unknownParametersAreIgnoredButKeptInTheQuery() {
