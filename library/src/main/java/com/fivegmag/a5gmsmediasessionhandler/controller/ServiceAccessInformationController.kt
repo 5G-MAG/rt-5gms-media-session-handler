@@ -376,6 +376,10 @@ class ServiceAccessInformationController(
     ) {
         // the configurations of the manifest stay in force for the session (TS 26.512 V19.3.0 clause 4.9.2)
         clientsSessionData[clientId]?.manifestMetricsConfigurations?.let { resource.clientMetricsReportingConfigurations = it }
+        // and so do those of the RAN-based metrics reporting (TS 26.510 V19.2.0 clause 5.6.3: the configuration is independent of the Media AF)
+        clientsSessionData[clientId]?.ranMetricsConfigurations?.let { ran ->
+            resource.clientMetricsReportingConfigurations = ArrayList((resource.clientMetricsReportingConfigurations ?: ArrayList()) + ran)
+        }
         clientsSessionData[clientId]?.serviceAccessInformationSessionData?.serviceAccessInformation =
             resource
 

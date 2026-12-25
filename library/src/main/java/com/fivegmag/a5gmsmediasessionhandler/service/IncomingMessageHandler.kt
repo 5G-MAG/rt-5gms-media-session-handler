@@ -34,6 +34,7 @@ import com.fivegmag.a5gmsmediasessionhandler.controller.EdgeApplicationClientCon
 import com.fivegmag.a5gmsmediasessionhandler.controller.EdgeApplicationClients
 import com.fivegmag.a5gmsmediasessionhandler.controller.EdgeController
 import com.fivegmag.a5gmsmediasessionhandler.controller.DeliveryNetworkPolicy
+import com.fivegmag.a5gmsmediasessionhandler.modem.RanMetricsController
 import com.fivegmag.a5gmsmediasessionhandler.controller.DynamicPolicyController
 import com.fivegmag.a5gmsmediasessionhandler.controller.ImplicitLaunch
 import com.fivegmag.a5gmsmediasessionhandler.controller.MbmsController
@@ -111,6 +112,8 @@ class IncomingMessageHandler(
     // clause 5.12.4.1 of TS 26.501: the delivery network of a hybrid service is selected according to reception conditions, user preferences or other policies
     private val deliveryNetworkPolicy = DeliveryNetworkPolicy()
     private val mbsController = MbsController(deliveryNetworkPolicy)
+    // the RAN-based metrics reporting (clause 5.6.3 of TS 26.510): the configuration comes from the UE modem, see ModemTransport for the binding to a modem
+    private val ranMetricsController = RanMetricsController()
     // the clients whose media delivery session was launched implicitly; the session ends when the client is inactive (clause 5.4.2.2)
     private val inactivityWatch = InactivityWatch(ImplicitLaunch.INACTIVITY_PERIOD_MS) { clientId ->
         CoroutineScope(Dispatchers.Main).launch { handleInactiveClient(clientId) }
@@ -253,6 +256,8 @@ class IncomingMessageHandler(
         edgeApplicationClientController.reset()
         mbmsController.reset()
         mbsController.reset()
+        ranMetricsController.stop()
+        ranMetricsController.reset()
         deliveryNetworkPolicy.reset()
         networkAssistanceController.reset()
         dynamicPolicyController.reset()
@@ -453,6 +458,10 @@ class IncomingMessageHandler(
                     consumptionReportingController.getConsumptionRequest(
                         serviceAccessInformation
                     )
+                // clause 5.5.2 of TS 26.501, step 8a: the configuration that the RAN delivered applies to this session when its determination says so
+                qoeMetricsReportingController.addRanConfigurations(
+                    clientId, serviceAccessInformation, mbsController.communicationServiceTypes(clientId), mediaEntryPointUrl
+                )
                 val qoeMetricsRequests =
                     qoeMetricsReportingController.getQoeMetricsRequests(clientId, serviceAccessInformation, mediaEntryPointUrl)
                 // clause 5.10.4 of TS 26.501, step 8: the MBMS Client collects the metrics of the configurations (when the service runs on it)
@@ -991,6 +1000,12 @@ class IncomingMessageHandler(
                 outgoingMessageHandler
             )
         qoeMetricsReportingController.initialize()
+        // the RAN-based metrics reporting: the notices of the configuration are switched on at the modem when a transport for it is installed; a RAN
+        // configuration that is released ends the reporting that uses it
+        qoeMetricsReportingController.ranMetrics = ranMetricsController
+        ranMetricsController.onReleased = { qoeMetricsReportingController.ranConfigurationReleased(it) }
+        configurationProperties.getProperty("ranReportRrcSegmentation")?.trim()?.let { ranMetricsController.rrcSegmentation = it.equals("true", ignoreCase = true) }
+        if (ranMetricsController.start()) Log.i(TAG, "RAN-based metrics reporting: the modem delivers the metrics configuration")
         configurationProperties.getProperty("maxStoredReports")?.toIntOrNull()?.let { qoeMetricsReportingController.maxStoredReports = it }
         configurationProperties.getProperty("reportRetrySeconds")?.toLongOrNull()?.let { qoeMetricsReportingController.retryDefaultSeconds = it }
         sessionController =

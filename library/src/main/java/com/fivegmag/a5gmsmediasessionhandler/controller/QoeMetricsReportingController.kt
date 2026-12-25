@@ -17,6 +17,7 @@ import com.fivegmag.a5gmsmediasessionhandler.eventbus.ServiceAccessInformationUp
 import com.fivegmag.a5gmsmediasessionhandler.models.ClientSessionData
 import com.fivegmag.a5gmsmediasessionhandler.models.bearer
 import com.fivegmag.a5gmsmediasessionhandler.models.QoeMetricsReportingSessionDataEntry
+import com.fivegmag.a5gmsmediasessionhandler.modem.RanMetricsController
 import com.fivegmag.a5gmsmediasessionhandler.network.IMetricsReportingApi
 import com.fivegmag.a5gmsmediasessionhandler.service.OutgoingMessageHandler
 import okhttp3.MediaType
@@ -45,6 +46,50 @@ class QoeMetricsReportingController(
     private fun appliesTo(clientId: Int, configuration: ClientMetricsReportingConfiguration, mediaEntryPointUrl: String?): Boolean =
         matchesUrlFilters(configuration.urlFilters, mediaEntryPointUrl) &&
                 SliceScope.applies(configuration.sliceScope, clientsSessionData[clientId]?.availableSlices)
+
+    /**
+     * The RAN-based metrics reporting (TS 26.510 V19.2.0 clause 5.6.3), set by the owner. The configurations that it gives a session have no reporting server:
+     * their reports are forwarded to the UE modem and the timers, the windows and the jobs are those of any other configuration.
+     */
+    var ranMetrics: RanMetricsController? = null
+
+    private fun isRan(configuration: ClientMetricsReportingConfiguration): Boolean = RanMetricsController.isRan(configuration.metricsReportingConfigurationId)
+
+    /**
+     * The media delivery session of the client starts: the configurations of the RAN that the decision of [RanMetricsController.configurationsFor] keeps
+     * for it (its delivery over [serviceTypes], the Media Entry Point) are added to the configurations of the Service Access Information, and stay with the
+     * session when the Service Access Information is updated.
+     */
+    fun addRanConfigurations(clientId: Int, serviceAccessInformation: ServiceAccessInformation, serviceTypes: Set<String>, mediaEntryPointUrl: String?) {
+        val ran = ranMetrics ?: return
+        val session = clientsSessionData[clientId]
+        val configurations = ran.configurationsFor(clientId, serviceTypes, mediaEntryPointUrl)
+        if (configurations.isEmpty()) {
+            session?.ranMetricsConfigurations = null
+            return
+        }
+        session?.ranMetricsConfigurations = ArrayList(configurations)
+        serviceAccessInformation.clientMetricsReportingConfigurations =
+            ArrayList((serviceAccessInformation.clientMetricsReportingConfigurations ?: ArrayList()) + configurations)
+    }
+
+    /**
+     * The RAN released the configuration [configurationId] (TS 26.247 V19.1.0 clause L.1: "Then the DASH client shall stop collecting quality metrics and
+     * discard any already collected information"): in every session that uses it the reporting ends, its collection job is destroyed and nothing more is sent.
+     */
+    fun ranConfigurationReleased(configurationId: String) {
+        for ((clientId, session) in clientsSessionData) {
+            session.ranMetricsConfigurations?.removeAll { it.metricsReportingConfigurationId == configurationId }
+            session.serviceAccessInformationSessionData.serviceAccessInformation?.clientMetricsReportingConfigurations
+                ?.removeAll { it.metricsReportingConfigurationId == configurationId }
+            val entry = session.qoeMetricsReportingSessionData.remove(configurationId) ?: continue
+            cancelSingleReportingTimer(entry)
+            resetSingleQoeMetricsReportingSession(entry)
+            val bundle = Bundle()
+            bundle.putString(SessionHandlerBundleKeys.METRICS_REPORTING_CONFIGURATION_ID, configurationId)
+            outgoingMessageHandler.sendMessage(SessionHandlerMessageTypes.DESTROY_METRICS_COLLECTION_JOB, bundle, session.messenger)
+        }
+    }
 
     /** Called when an update of the Service Access Information changes the client metrics reporting configurations: the client and the updated Service Access Information */
     var onMetricsConfigurationsChanged: ((Int, ServiceAccessInformation?) -> Unit)? = null
@@ -273,6 +318,19 @@ class QoeMetricsReportingController(
         val metricsReportingConfigurationId: String? = clientMetricsReportingConfiguration.metricsReportingConfigurationId
         val qoeMetricsReportingSessionDataEntry =
             clientSessionData.qoeMetricsReportingSessionData[metricsReportingConfigurationId] ?: return
+        if (isRan(clientMetricsReportingConfiguration)) {
+            // TS 26.510 V19.2.0 clause 5.6.3: the report is forwarded to the UE modem, which sends it to the RAN
+            val provisioningSessionId = clientSessionData.serviceAccessInformationSessionData.serviceAccessInformation?.provisioningSessionId
+            if (metricsString != null && ranMetrics?.forward(clientId, clientMetricsReportingConfiguration.metricsReportingConfigurationId, metricsString) == true) {
+                qoeMetricsReportingSessionDataEntry.scheme = clientMetricsReportingConfiguration.scheme
+                qoeMetricsReportingSessionDataEntry.lastReport = metricsString
+                notifyClient(clientId, SessionHandlerEvents.MetricsReporting.NEW_METRICS_REPORT)
+                clientSessionData.lastMetricsConfigurationId = metricsReportingConfigurationId
+            } else {
+                notifyError(clientId, provisioningSessionId, metricsReportingConfigurationId, qoeMetricsReportingSessionDataEntry, 0, "the UE modem did not take the report")
+            }
+            return
+        }
         // clause 5.3.5.2: with several Media AF addresses, one is chosen at random for each submission
         if (clientMetricsReportingConfiguration.serverAddresses.size > 1) setReportingEndpoint(clientId, clientMetricsReportingConfiguration)
         val api = qoeMetricsReportingSessionDataEntry.api ?: return
@@ -439,7 +497,11 @@ class QoeMetricsReportingController(
             // the player is told this draw for a CMCD configuration, so it is not repeated
             if (isCmcd(clientMetricsReportingConfiguration)) entry.drawn = true
         }
-        if (entry.selected) activate(clientId, entry)
+        if (entry.selected) {
+            activate(clientId, entry)
+            // TS 26.247 V19.1.0 clause L.1: the Recording Session Indication of a new session
+            if (isRan(clientMetricsReportingConfiguration)) ranMetrics?.sessionStarted(clientId, clientMetricsReportingConfiguration.metricsReportingConfigurationId)
+        }
         initializeReportingTimerForConfiguration(
             clientId,
             delay,
@@ -453,7 +515,9 @@ class QoeMetricsReportingController(
         clientMetricsReportingConfiguration: ClientMetricsReportingConfiguration
     ) {
         if (isCmcd(clientMetricsReportingConfiguration)) return
-        setReportingEndpoint(clientId, clientMetricsReportingConfiguration)
+        // a configuration of the RAN has no reporting server: its reports go to the modem
+        val ran = isRan(clientMetricsReportingConfiguration)
+        if (!ran) setReportingEndpoint(clientId, clientMetricsReportingConfiguration)
 
         val qoeMetricsReportingSessionDataEntry =
             getQoeMetricsReportingSessionDataEntry(
@@ -461,7 +525,7 @@ class QoeMetricsReportingController(
                 clientMetricsReportingConfiguration.metricsReportingConfigurationId
             ) ?: return
 
-        if (qoeMetricsReportingSessionDataEntry.api == null) {
+        if (qoeMetricsReportingSessionDataEntry.api == null && !ran) {
             return
         }
 
@@ -507,8 +571,8 @@ class QoeMetricsReportingController(
         ) ?: return
 
 
-        // Endpoint not set
-        if (qoeMetricsReportingSessionDataEntry.api == null) {
+        // Endpoint not set (a configuration of the RAN has none)
+        if (qoeMetricsReportingSessionDataEntry.api == null && !isRan(clientMetricsReportingConfiguration)) {
             setReportingEndpoint(clientId, clientMetricsReportingConfiguration)
         }
 
@@ -847,7 +911,7 @@ class QoeMetricsReportingController(
                 )
 
             // if the list of endpoints is empty we stop reporting. No need to check anything else; a CMCD configuration has no M5 endpoint
-            if (!isCmcd(updatedConfiguration) && updatedConfiguration.serverAddresses.isEmpty()) {
+            if (!isCmcd(updatedConfiguration) && !isRan(updatedConfiguration) && updatedConfiguration.serverAddresses.isEmpty()) {
                 stopReportingTimer(clientId)
                 if (qoeMetricsReportingSessionDataEntry != null) {
                     qoeMetricsReportingSessionDataEntry.reportingSelectedServerAddress =
@@ -905,6 +969,12 @@ class QoeMetricsReportingController(
     }
 
     override fun resetClientSession(clientId: Int) {
+        clientsSessionData[clientId]?.let { session ->
+            session.qoeMetricsReportingSessionData.filter { it.value.active && RanMetricsController.isRan(it.key) }.keys
+                .forEach { ranMetrics?.sessionEnded(clientId, it) }
+            session.ranMetricsConfigurations = null
+        }
+        ranMetrics?.clientGone(clientId)
         destroyMetricsCollectionJobs(clientId)
         stopReportingTimer(clientId)
         clientsSessionData[clientId]?.qoeMetricsReportingSessionData?.values?.forEach { it.pending.cancel() }

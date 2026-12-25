@@ -2,6 +2,7 @@ package com.fivegmag.a5gmsmediasessionhandler.controller
 
 import android.util.Log
 import com.fivegmag.a5gmscommonlibrary.models.StreamingAccess
+import com.fivegmag.a5gmsmediasessionhandler.modem.QmcConfiguration
 
 /**
  * The Media Session Handler as the MBS-Aware Application of a 5GMS service that is also distributed via MBS (clause 4.9.2.5 of TS 26.501): when the
@@ -84,6 +85,14 @@ class MbsController(private val policy: DeliveryNetworkPolicy = DeliveryNetworkP
 
     /** The manifest of a media delivery session as the Media Stream Handler is to request it now: at the 5GMSd AS, or (while the service is an MBS User Service) on the Media Server in the MBSTF Client */
     data class ManifestLocation(val manifestUrl: String, val hostedManifestUrl: String?)
+
+    /**
+     * The communication service types (the values of communicationServiceType of TS 26.247 V19.1.0 clause L.2) over which the media delivery session of the
+     * client is delivered now: unicast, or, while the manifest comes from the MBS Client, MBS multicast and MBS broadcast. Implementation choice (the
+     * specification is silent): the MBS Client interface does not say whether the MBS User Service runs on multicast or on broadcast, so both count.
+     */
+    fun communicationServiceTypes(clientId: Int): Set<String> =
+        if (synchronized(lock) { announced[clientId] } != null) setOf(QmcConfiguration.MBS_MULTICAST, QmcConfiguration.MBS_BROADCAST) else setOf(QmcConfiguration.UNICAST)
 
     // what the Media Stream Handler was last told about the manifest of the client: the hosted URL, or null for the 5GMSd AS; a client is here once its session started
     private val announced = HashMap<Int, String?>()

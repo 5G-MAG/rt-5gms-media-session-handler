@@ -24,6 +24,8 @@ data class ClientSessionData(
     // the client metrics configurations of the manifest, which replace those of the Service Access Information for the session
     // (TS 26.512 V19.3.0 clause 4.9.2)
     var manifestMetricsConfigurations: ArrayList<com.fivegmag.a5gmscommonlibrary.models.ClientMetricsReportingConfiguration>? = null,
+    // the metrics reporting configurations of the RAN-based metrics reporting that apply to the session (TS 26.510 V19.2.0 clause 5.6.3); their reports go to the modem
+    var ranMetricsConfigurations: ArrayList<com.fivegmag.a5gmscommonlibrary.models.ClientMetricsReportingConfiguration>? = null,
     // the slices that the UE can use (null: the platform does not tell) and the networks obtained for the Data Network names of the configurations
     var availableSlices: List<com.fivegmag.a5gmsmediasessionhandler.controller.SliceId>? = null,
     var dataNetworks: HashMap<String, android.net.Network?> = HashMap(),
