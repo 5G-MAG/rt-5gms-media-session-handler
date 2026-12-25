@@ -212,6 +212,16 @@ class UplinkSessionStartUnitTest {
         assertEquals(listOf("urn:example:profile:a"), entry.profiles)
     }
 
+    // the application initiates the uplink media session by giving the entry point to the client through M7u (the message of the application that starts the session)
+    @Test
+    fun case_536bd9de7c4c_theApplicationInitiatesTheUplinkSessionByGivingTheEntryPoint() {
+        val streaming = ArrayList<StreamingRequest>()
+        recordRequests(streaming)
+        assertTrue(begin(ServiceListEntry("ps1", "service", arrayListOf(EntryPoint(first, null, null)))))
+        verify(exactly = 1) { outgoing.sendMessage(SessionHandlerMessageTypes.TRIGGER_STREAMING, any(), replyTo) }
+        assertEquals(listOf(first), streaming.single().entryPoints.map { it.locator })
+    }
+
     // an entry that the Service Access Information does not list is passed on as it is: the Media Streamer judges whether it can use it
     @Test
     fun case_c014327fc5c9_anEntryTheServiceAccessInformationDoesNotListIsPassedOnAsItIs() {

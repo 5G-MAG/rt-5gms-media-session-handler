@@ -131,6 +131,17 @@ class RanMetricsControllerUnitTest {
         assertEquals(listOf("ran-nr-3", "ran-nr-4"), decided(setOf(QmcConfiguration.MBS_BROADCAST)).map { it.metricsReportingConfigurationId })
     }
 
+    // the metrics configuration set of the RAN has a Communication Service type: it is collected and reported while the session runs over that type
+    @Test
+    fun case_dcb9a044ad44_aSetWithACommunicationServiceTypeIsCollectedWhileTheSessionRunsOverThatType() {
+        modem.emit(nr(1, config("""communicationServiceType="unicast"""")))
+        modem.emit(nr(2, config("""communicationServiceType="mbsMulticast"""")))
+        // the session is delivered over unicast: only the first set; over MBS multicast: only the second; a set without the type is for every delivery
+        assertEquals(listOf("ran-nr-1"), decided(unicast).map { it.metricsReportingConfigurationId })
+        assertEquals(listOf("ran-nr-2"), decided(setOf(QmcConfiguration.MBS_MULTICAST)).map { it.metricsReportingConfigurationId })
+        assertTrue(decided(setOf(QmcConfiguration.MBS_BROADCAST)).isEmpty())
+    }
+
     @Test
     fun case_7057e396c1e7_aSliceScopeIsCheckedAgainstTheRunningSliceFromTheModem() {
         modem.answers["AT+CGCONTRDP"] = ModemResponse.ok(contextOf("1.010203"))
