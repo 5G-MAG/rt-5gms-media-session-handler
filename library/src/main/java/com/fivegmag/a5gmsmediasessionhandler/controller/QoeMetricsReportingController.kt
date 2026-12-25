@@ -245,6 +245,7 @@ class QoeMetricsReportingController(
                 !clientMetricsReportingConfiguration.locationFilter.isNullOrEmpty(),
                 locationReporting,
             )
+            qoeMetricsRequest.jobConfiguration = jobConfigurationOf(clientMetricsReportingConfiguration)
             qoeMetricsRequests.add(qoeMetricsRequest)
         }
 
@@ -725,8 +726,16 @@ class QoeMetricsReportingController(
         qoeMetricsRequest.positiveCrossingThresholds = clientMetricsReportingConfiguration.positiveCrossingThresholds
         qoeMetricsRequest.negativeCrossingThresholds = clientMetricsReportingConfiguration.negativeCrossingThresholds
         qoeMetricsRequest.locationReporting = serviceAccessInformation?.locationReporting == true
+        qoeMetricsRequest.jobConfiguration = jobConfigurationOf(clientMetricsReportingConfiguration)
         return qoeMetricsRequest
     }
+
+    /**
+     * The configuration of the metrics collection job of a configuration that the RAN delivered, in the format of clause L.2 with only the attribute metrics
+     * (TS 26.510 V19.2.0 clause 5.6.3); null for the configurations of the Service Access Information, which carry their metrics as a list
+     */
+    private fun jobConfigurationOf(configuration: ClientMetricsReportingConfiguration): String? =
+        if (isRan(configuration)) ranMetrics?.jobConfigurationOf(configuration.metricsReportingConfigurationId) else null
 
     private fun requestMetricsForSchemeFromClient(
         clientId: Int,

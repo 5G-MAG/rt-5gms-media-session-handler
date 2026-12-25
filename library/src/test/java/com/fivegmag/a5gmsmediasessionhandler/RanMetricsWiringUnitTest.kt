@@ -102,6 +102,34 @@ class RanMetricsWiringUnitTest {
         assertEquals(listOf("ran-nr-7"), qoe.getQoeMetricsRequests(1, sai, "http://as.example/manifest.mpd").map { it.metricsReportingConfigurationId })
     }
 
+    // TS 26.510 V19.2.0 clause 5.6.3: "The format of the configuration shall be according to clause L.2 of [8], but only the metrics attribute in the configuration shall be used for this purpose."
+    @Test
+    fun case_ddd125c4ae38_theRequestForTheMetricsCollectionJobCarriesTheConfigurationInTheFormatOfClauseL2() {
+        val configuration = runningSession(7, """samplePercentage="100"""")
+        val sai = sessions[1]!!.serviceAccessInformationSessionData.serviceAccessInformation
+        val request = qoe.getQoeMetricsRequests(1, sai, "http://as.example/manifest.mpd").single()
+        val document = request.jobConfiguration!!
+        assertTrue(document, document.contains("xmlns=\"$ns\""))
+        assertTrue(document, document.contains("metrics=\"BufferLevel(1000)\""))
+        // only the attribute metrics is used for the job
+        assertFalse(document, document.contains("samplePercentage"))
+        assertEquals(document, qoe.metricsRequestOf(configuration, sai).jobConfiguration)
+    }
+
+    // TS 26.512 V19.3.0 clause 4.9.2: "The format of the configuration shall be according to TS 26.247 [4] clause L.2, but note that only the metrics attribute in the configuration shall be used for this purpose."
+    @Test
+    fun case_3d62c869471e_theRequestOfAConfigurationThatTheRanDeliveredHasOnlyTheMetricsAttributeOfClauseL2() {
+        val configuration = runningSession(9, """samplePercentage="100" reportingInterval="30"""")
+        val request = qoe.metricsRequestOf(configuration, sai())
+        assertEquals("""<?xml version="1.0" encoding="UTF-8"?><QmcConfiguration xmlns="$ns" metrics="BufferLevel(1000)"/>""", request.jobConfiguration)
+    }
+
+    @Test
+    fun aConfigurationOfTheServiceAccessInformationHasNoJobConfiguration() {
+        val configuration = ClientMetricsReportingConfiguration(metricsReportingConfigurationId = "m5-1", serverAddresses = ArrayList(), scheme = "urn:3GPP:ns:PSS:DASH:QM10", dataNetworkName = null, reportingInterval = 10, urlFilters = null, samplingPeriod = 1, metrics = ArrayList())
+        assertNull(qoe.metricsRequestOf(configuration, sai()).jobConfiguration)
+    }
+
     @Test
     fun case_308dcc6117e3_aSessionGetsNoConfigurationWhenTheDecisionExcludesIt() {
         ran.start()
