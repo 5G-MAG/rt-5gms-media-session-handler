@@ -21,6 +21,7 @@ import com.fivegmag.a5gmsmediasessionhandler.network.OAuthClientCredentials
 import com.google.gson.Gson
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Headers
+import okhttp3.OkHttpClient
 import org.greenrobot.eventbus.EventBus
 import retrofit2.Call
 import retrofit2.Response
@@ -40,6 +41,9 @@ class ServiceAccessInformationController(
 
     companion object {
         const val TAG = "5GMS-ServiceAccessInformationController"
+
+        /** The answers that are a redirect (RFC 9110 clauses 15.4.2, 15.4.3, 15.4.4, 15.4.8 and 15.4.9) */
+        private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
     }
 
     private val utils = Utils()
@@ -62,6 +66,14 @@ class ServiceAccessInformationController(
      * that period.
      */
     var onProvisioningSessionEnded: ((Int) -> Unit)? = null
+
+    /**
+     * Called, with the client identifier and the Location, when the Media AF answers a request for the Service Access Information with a redirect:
+     * "The 5GMSu AF sends a redirect to the Media Session Handler, which is forwarded to the 5GMSu-Aware Application" (clause 6.3.3.3 of TS 26.501
+     * V19.4.0, step 3). Implementation choice (the specification is silent): an answer 301, 302, 303, 307 or 308 with a Location is that redirect; the
+     * Media Session Handler does not follow it (the M5 client of the Service Access Information has redirects off, see [withoutRedirects]).
+     */
+    var onAuthorisationRedirect: ((Int, String) -> Unit)? = null
     private var defaultServiceAccessInformationTimerInterval: Long = 0
 
     /**
@@ -157,13 +169,17 @@ class ServiceAccessInformationController(
         Log.i(SessionController.TAG, "Setting M5 endpoint to $m5BaseUrl")
         resetAfterM5Change(clientId)
         // clause 4.1.3 of TS 26.501: the interactions at M5 cite the media delivery session identifier
-        val retrofit = retrofitBuilder
-            .baseUrl(m5BaseUrl)
-            .build()
+        val retrofit = withoutRedirects(retrofitBuilder.baseUrl(m5BaseUrl).build())
             .citingSession { clientsSessionData[clientId]?.mediaDeliverySessionId }
         clientsSessionData[clientId]?.serviceAccessInformationSessionData?.api =
             retrofit.create(IServiceAccessInformationApi::class.java)
         clientsSessionData[clientId]?.serviceAccessInformationSessionData?.m5BaseUrl = m5BaseUrl
+    }
+
+    /** The same Retrofit instance with an HTTP client that does not follow redirects (the application is to be told of them), where the client is an OkHttpClient */
+    private fun withoutRedirects(retrofit: Retrofit): Retrofit {
+        val client = retrofit.callFactory() as? OkHttpClient ?: return retrofit
+        return retrofit.newBuilder().callFactory(client.newBuilder().followRedirects(false).followSslRedirects(false).build()).build()
     }
 
     private fun resetAfterM5Change(clientId: Int) {
@@ -280,6 +296,7 @@ class ServiceAccessInformationController(
     ) {
         val headers = response.headers()
         if (isInsufficientScope(response)) onAccessDenied?.invoke(clientId)
+        if (response.code() in REDIRECT_CODES) headers["Location"]?.let { onAuthorisationRedirect?.invoke(clientId, it) }
         val previousServiceAccessInformation: ServiceAccessInformation? =
             clientsSessionData[clientId]?.serviceAccessInformationSessionData?.serviceAccessInformation
         if ((response.code() == 404 || response.code() == 410) && previousServiceAccessInformation != null) {

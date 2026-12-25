@@ -859,13 +859,20 @@ class IncomingMessageHandler(
 
     /** STREAMING_ACCESS_UPDATED (table 11.2.3-2): the update of the Service Access Information changed the streaming access */
     /** ERROR_SESSION_HANDLING (table 11.2.3-3) for a media delivery session whose access the Media AF refuses */
-    private fun notifySessionHandlingError(clientId: Int) {
+    /**
+     * The redirect of the Media AF for the authorisation, forwarded to the application (clause 6.3.3.3 of TS 26.501 V19.4.0, step 3): ERROR_SESSION_HANDLING
+     * with the URL in AUTHORISATION_REDIRECT_URL (implementation choice, the specification is silent about the event and the payload)
+     */
+    internal fun forwardAuthorisationRedirect(clientId: Int, url: String) = notifySessionHandlingError(clientId, url)
+
+    private fun notifySessionHandlingError(clientId: Int, redirectUrl: String? = null) {
         val session = clientsSessionData[clientId] ?: return
         val notification = Bundle()
         notification.putString(
             SessionHandlerBundleKeys.MEDIA_DELIVERY_SESSION_IDENTIFIER,
             session.mediaDeliverySessionId
         )
+        redirectUrl?.let { notification.putString(SessionHandlerBundleKeys.AUTHORISATION_REDIRECT_URL, it) }
         outgoingMessageHandler.sendNotification(
             SessionHandlerEvents.Error.ERROR_SESSION_HANDLING,
             notification,
@@ -1035,7 +1042,8 @@ class IncomingMessageHandler(
                 notificationChannelController.connect(clientId, url, it, keepSubTopics = true)
             }
         }
-        serviceAccessInformationController.onAccessDenied = ::notifySessionHandlingError
+        serviceAccessInformationController.onAccessDenied = { clientId -> notifySessionHandlingError(clientId) }
+        serviceAccessInformationController.onAuthorisationRedirect = ::forwardAuthorisationRedirect
         serviceAccessInformationController.onProvisioningSessionEnded = { clientId ->
             clientsSessionData[clientId]?.let { session ->
                 if (session.generalStatus != null) terminateMediaDeliverySession(clientId, session, session.mediaDeliverySessionId, session.messenger)
