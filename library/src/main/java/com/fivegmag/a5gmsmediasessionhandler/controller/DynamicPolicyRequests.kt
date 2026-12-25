@@ -3,6 +3,7 @@ package com.fivegmag.a5gmsmediasessionhandler.controller
 import com.fivegmag.a5gmscommonlibrary.helpers.MediaPlayerCapabilities
 import com.fivegmag.a5gmscommonlibrary.models.ApplicationFlowBinding
 import com.fivegmag.a5gmscommonlibrary.models.ApplicationFlowDescription
+import com.fivegmag.a5gmscommonlibrary.models.ProtocolDescription
 import com.fivegmag.a5gmscommonlibrary.models.BdtWindow
 import com.fivegmag.a5gmscommonlibrary.models.ClientBdtSpecification
 import com.fivegmag.a5gmscommonlibrary.models.ClientPolicySpecification
@@ -166,6 +167,16 @@ object DynamicPolicyRequests {
     }
 
     /**
+     * mediaTransportParameters of an application flow (TS 26.510 V19.2.0 clause 5.3.3.2: "the Dynamic Policy invoker shall also populate the
+     * mediaTransportParameters property with the media transport protocol parameters to be used [...] on the application flow in question"): the
+     * parameters that the application gave, whether or not the policy binding says that PDU Set marking is enabled. Implementation choice (the
+     * specification is silent): the Media Session Handler cannot work the parameters out (they describe the media transport of the application), so it
+     * conveys what it was given, on every application flow of the policy, and puts none where the application gave none.
+     */
+    fun withMediaTransportParameters(flow: ApplicationFlowDescription, parameters: ProtocolDescription?): ApplicationFlowDescription =
+        if (parameters == null) flow else flow.copy(mediaTransportParameters = parameters)
+
+    /**
      * The Dynamic Policy Instance of clause 5.3.3.2: the media delivery session, the Policy Template of the Service Operation Point, one
      * binding per application flow (the componentReference is mandatory; the Service Access Information does not name the components of a
      * Policy Template, so the externalReference stands in when the caller gives none; two for a flow when the binding enables expedited transfer
@@ -180,11 +191,12 @@ object DynamicPolicyRequests {
         qosSpecification: ClientPolicySpecification?,
         window: BdtWindow?,
         estimatedTransferVolume: Long?,
-        location: TypedLocation? = null
+        location: TypedLocation? = null,
+        mediaTransportParameters: ProtocolDescription? = null
     ): DynamicPolicy = DynamicPolicy(
         sessionId = mediaDeliverySessionId,
         policyTemplateId = binding.policyTemplateId,
-        applicationFlowBindings = ArrayList(flows.flatMap {
+        applicationFlowBindings = ArrayList(flows.map { withMediaTransportParameters(it, mediaTransportParameters) }.flatMap {
             bindingsOfFlow(binding, it, componentReference ?: binding.externalReference, qosSpecification)
         }),
         bdtSpecification = window?.let {

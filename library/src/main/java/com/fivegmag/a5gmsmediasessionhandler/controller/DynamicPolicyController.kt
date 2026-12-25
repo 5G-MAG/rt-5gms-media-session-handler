@@ -40,6 +40,17 @@ class DynamicPolicyController(
 
         /** How long the Media Session Handler waits for the capabilities of the Media Player */
         const val CAPABILITY_TIMEOUT_MS = 1500L
+
+        /**
+         * The mediaTransportParameters that the application gives to activatePolicy() (TS 26.510 V19.2.0 clause 5.3.3.2: "the Dynamic Policy invoker shall
+         * also populate the mediaTransportParameters property"); null when it gives none. Implementation choice (the specification is silent): the key
+         * MEDIA_TRANSPORT_PARAMETERS and the ProtocolDescription Parcelable.
+         */
+        internal fun mediaTransportParametersOf(data: Bundle): com.fivegmag.a5gmscommonlibrary.models.ProtocolDescription? {
+            data.classLoader = com.fivegmag.a5gmscommonlibrary.models.ProtocolDescription::class.java.classLoader
+            @Suppress("DEPRECATION")
+            return data.getParcelable(Keys.MEDIA_TRANSPORT_PARAMETERS)
+        }
     }
 
     var endpoints: () -> FlowEndpoints? = { null }
@@ -177,10 +188,11 @@ class DynamicPolicyController(
         val component = data.getString(Keys.COMPONENT_REFERENCE)
         val downlink = data.getString(Keys.TARGET_DOWNLINK_BIT_RATE)
         val uplink = data.getString(Keys.TARGET_UPLINK_BIT_RATE)
+        val mediaTransportParameters = mediaTransportParametersOf(data)
         val replyTo = msg.replyTo ?: clientsSessionData[clientId]?.messenger
         val service = serviceOf(clientId, sessionId) ?: return unknownSession(SessionHandlerMessageTypes.ACTIVATE_POLICY_REPLY, sessionId, msg, clientId)
         scope.launch {
-            val result = service.activate(reference, volume, component, downlink, uplink)
+            val result = service.activate(reference, volume, component, downlink, uplink, mediaTransportParameters)
             reply(SessionHandlerMessageTypes.ACTIVATE_POLICY_REPLY, service.activationReply(reference, result), replyTo)
         }
     }

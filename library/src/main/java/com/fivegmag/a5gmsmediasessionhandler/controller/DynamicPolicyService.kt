@@ -4,6 +4,7 @@ import com.fivegmag.a5gmscommonlibrary.helpers.MediaPlayerCapabilities
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerBundleKeys as Keys
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerEvents
 import com.fivegmag.a5gmscommonlibrary.models.ApplicationFlowDescription
+import com.fivegmag.a5gmscommonlibrary.models.ProtocolDescription
 import com.fivegmag.a5gmscommonlibrary.models.BdtWindow
 import com.fivegmag.a5gmscommonlibrary.models.ClientPolicySpecification
 import com.fivegmag.a5gmscommonlibrary.models.DynamicPolicy
@@ -98,6 +99,10 @@ class DynamicPolicyService(
     private fun isL4sCapable() = MediaPlayerCapabilities.CAPABILITY_L4S in (capabilities ?: emptySet())
     private fun isQosCapable() = MediaPlayerCapabilities.CAPABILITY_QOS in (capabilities ?: emptySet())
 
+    // the mediaTransportParameters that the policy in force carries: the policy that replaces it at a change of the Service Operation Point (clause 5.4.3)
+    // keeps them, since that notification has none (implementation choice, the specification is silent)
+    private var mediaTransportParametersInForce: ProtocolDescription? = null
+
     // what the policy in force asked for (without the requirements): the Service Operation Point it was activated for and its bit rates
     private var requestedSpecification: ClientPolicySpecification? = null
 
@@ -149,7 +154,8 @@ class DynamicPolicyService(
         estimatedTransferVolume: Long?,
         componentReference: String? = null,
         targetDownlinkBitRate: String? = null,
-        targetUplinkBitRate: String? = null
+        targetUplinkBitRate: String? = null,
+        mediaTransportParameters: ProtocolDescription? = null
     ): ActivationResult? {
         lastFailure = null
         val sai = serviceAccessInformation() ?: return fail("no Service Access Information")
@@ -192,7 +198,7 @@ class DynamicPolicyService(
                 targetDownlinkBitRate, targetUplinkBitRate,
                 DynamicPolicyRequests.l4SRequired(binding, playerCapabilities), DynamicPolicyRequests.qoSMonitoringRequired(binding, playerCapabilities)
             ), window, estimatedTransferVolume,
-            DynamicPolicyRequests.locationFor(sai, location)
+            DynamicPolicyRequests.locationFor(sai, location), mediaTransportParameters
         )
         // clause 5.3.3.2 item 3: "A Media Client shall not attempt to instantiate more than one Dynamic Policy Instance at the same time that cites the
         // same set of packet filters" (nor the same domainName): the policy in force of this session is replaced, that of another one is not touched
@@ -216,6 +222,7 @@ class DynamicPolicyService(
         if (held?.dynamicPolicyId == null) resource.dynamicPolicyId?.let(subscribeTopic)
         policy = resource
         flowsInForce = requested
+        mediaTransportParametersInForce = mediaTransportParameters
         serviceOperationPointReference = reference
         requestedSpecification = DynamicPolicyRequests.qosSpecification(targetDownlinkBitRate, targetUplinkBitRate)
         return announce(resource, reference)
@@ -240,7 +247,7 @@ class DynamicPolicyService(
         if (policy != null && serviceOperationPointReference == reference &&
             requestedSpecification == DynamicPolicyRequests.qosSpecification(targetDownlinkBitRate, targetUplinkBitRate)
         ) return fail("the Dynamic Policy in force satisfies the Service Operation Point [$reference]")
-        return activate(reference, null, null, targetDownlinkBitRate, targetUplinkBitRate)
+        return activate(reference, null, null, targetDownlinkBitRate, targetUplinkBitRate, mediaTransportParametersInForce)
     }
 
     private fun backgroundDataTransferError(reason: String): Nothing? {
