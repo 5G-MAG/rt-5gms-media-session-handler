@@ -37,6 +37,7 @@ class BundleRecorder {
 fun requestBundle(vararg entries: Pair<String, Any?>): Bundle {
     val bundle = mockk<Bundle>(relaxed = true)
     every { bundle.getString(any()) } returns null
+    every { bundle.getBoolean(any()) } returns false
     every { bundle.getStringArrayList(any()) } returns null
     every { bundle.getParcelableArrayList<Parcelable>(any()) } returns null
     every { bundle.containsKey(any()) } returns false
@@ -45,6 +46,7 @@ fun requestBundle(vararg entries: Pair<String, Any?>): Bundle {
         @Suppress("UNCHECKED_CAST")
         when {
             value is String -> every { bundle.getString(key) } returns value
+            value is Boolean -> every { bundle.getBoolean(key) } returns value
             value is List<*> && value.all { it is String } -> every { bundle.getStringArrayList(key) } returns ArrayList(value as List<String>)
             value is List<*> -> every { bundle.getParcelableArrayList<Parcelable>(key) } returns ArrayList(value as List<Parcelable>)
             else -> throw IllegalArgumentException("not handled: $key")

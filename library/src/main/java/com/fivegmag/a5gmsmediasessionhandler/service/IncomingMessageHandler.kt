@@ -133,6 +133,8 @@ class IncomingMessageHandler(
 
                     SessionHandlerMessageTypes.SET_DELIVERY_NETWORK_PREFERENCE -> handleSetDeliveryNetworkPreference(msg)
 
+                    SessionHandlerMessageTypes.SET_CONSUMPTION_REPORTING_PREFERENCES -> consumptionReportingController.handleSetPreferences(msg)
+
                     SessionHandlerMessageTypes.CREATE_MEDIA_DELIVERY_SESSION -> handleCreateMediaDeliverySession(
                         msg
                     )
@@ -215,6 +217,7 @@ class IncomingMessageHandler(
         edgeApplicationClientController.unregisterClient(clientId)
         sessionController.unregisterClient(clientId)
         deliveryNetworkPolicy.clientGone(clientId)
+        consumptionReportingController.clientGone(clientId)
     }
 
     private fun resetClientSession(clientId: Int) {

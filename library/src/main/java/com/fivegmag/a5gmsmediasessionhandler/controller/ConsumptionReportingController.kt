@@ -42,6 +42,32 @@ class ConsumptionReportingController(
         const val TAG = "5GMS-ConsumptionReportingController"
     }
 
+    // the consumption reporting user preferences (clauses 5.6.1 and 5.12.3 of TS 26.501): whether the user allows consumption reports to be sent, by client
+    private val reportingAllowed = HashMap<Int, Boolean>()
+
+    /** Whether the user of the client allows consumption reports to be sent: true until the Media Player says otherwise */
+    fun reportingAllowedByUser(clientId: Int): Boolean = synchronized(reportingAllowed) { reportingAllowed[clientId] ?: true }
+
+    /**
+     * SET_CONSUMPTION_REPORTING_PREFERENCES: "The Media Player transmits consumption reporting user preferences to the Media Session Handler" (step 8 of
+     * clause 5.6.1 and step 2 of clause 5.12.3 of TS 26.501). Implementation choice (the specification is silent): the preference is whether consumption
+     * reports may be sent (the boolean CONSUMPTION_REPORTING_ENABLED); it holds for every media delivery session of the sender until it unregisters.
+     */
+    fun handleSetPreferences(msg: Message) {
+        val bundle: Bundle = msg.data
+        if (!bundle.containsKey(SessionHandlerBundleKeys.CONSUMPTION_REPORTING_ENABLED)) {
+            Log.w(TAG, "The consumption reporting preferences name no preference, nothing changes")
+            return
+        }
+        val enabled = bundle.getBoolean(SessionHandlerBundleKeys.CONSUMPTION_REPORTING_ENABLED)
+        synchronized(reportingAllowed) { reportingAllowed[ClientKey.of(msg)] = enabled }
+    }
+
+    /** The client unregistered: its preferences end with it */
+    fun clientGone(clientId: Int) {
+        synchronized(reportingAllowed) { reportingAllowed.remove(clientId) }
+    }
+
     fun handleConsumptionReportMessage(
         msg: Message
     ) {
@@ -58,6 +84,10 @@ class ConsumptionReportingController(
 
         // a client that was not selected by samplePercentage sends no report (TS 26.510 V19.2.0 clause 5.3.6.2)
         if (clientsSessionData[clientId]?.consumptionReportingSessionData?.selected != true) {
+            return
+        }
+        // nor does one whose user does not allow it
+        if (!reportingAllowedByUser(clientId)) {
             return
         }
 
@@ -287,6 +317,7 @@ class ConsumptionReportingController(
     fun requestConsumptionReportFromClient(
         clientId: Int
     ) {
+        if (!reportingAllowedByUser(clientId)) return
         val bundle = Bundle()
         val locationReporting =
             clientsSessionData[clientId]?.serviceAccessInformationSessionData?.serviceAccessInformation?.locationReporting == true
@@ -424,6 +455,7 @@ class ConsumptionReportingController(
         for (clientId in clientsSessionData.keys) {
             resetClientSession(clientId)
         }
+        synchronized(reportingAllowed) { reportingAllowed.clear() }
     }
 
     override fun stopReportingTimer(
