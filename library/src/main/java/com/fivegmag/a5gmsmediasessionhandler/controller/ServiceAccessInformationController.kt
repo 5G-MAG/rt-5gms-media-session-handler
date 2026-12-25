@@ -54,6 +54,14 @@ class ServiceAccessInformationController(
     var onNotificationUrlChanged: ((Int, String) -> Unit)? = null
     /** Called when the Media AF refuses the Media Session Handler's access token for want of scope (403 insufficient_scope), with the client identifier */
     var onAccessDenied: ((Int) -> Unit)? = null
+
+    /**
+     * Called, with the client identifier, when a check for an update of the Service Access Information finds the Provisioning Session gone (404 or 410):
+     * "The Provisioning Session refers to the time period during which the 5GMSu Client is permitted to upload stream media content" (clause 6.1 of
+     * TS 26.501 V19.4.0). Implementation choice (the specification is silent): that answer to a check, as opposed to the first request, is the end of
+     * that period.
+     */
+    var onProvisioningSessionEnded: ((Int) -> Unit)? = null
     private var defaultServiceAccessInformationTimerInterval: Long = 0
 
     /**
@@ -274,6 +282,13 @@ class ServiceAccessInformationController(
         if (isInsufficientScope(response)) onAccessDenied?.invoke(clientId)
         val previousServiceAccessInformation: ServiceAccessInformation? =
             clientsSessionData[clientId]?.serviceAccessInformationSessionData?.serviceAccessInformation
+        if ((response.code() == 404 || response.code() == 410) && previousServiceAccessInformation != null) {
+            // no more checks: the Provisioning Session is over
+            updateCache(clientsSessionData[clientId]?.serviceAccessInformationSessionData?.cacheKey, response.code(), null, headers)
+            stopUpdateTimer(clientId)
+            onProvisioningSessionEnded?.invoke(clientId)
+            return
+        }
 
         // Save the ServiceAccessInformation if it has changed
         val resource: ServiceAccessInformation? = response.body()

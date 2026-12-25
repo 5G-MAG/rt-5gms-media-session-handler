@@ -1036,6 +1036,11 @@ class IncomingMessageHandler(
             }
         }
         serviceAccessInformationController.onAccessDenied = ::notifySessionHandlingError
+        serviceAccessInformationController.onProvisioningSessionEnded = { clientId ->
+            clientsSessionData[clientId]?.let { session ->
+                if (session.generalStatus != null) terminateMediaDeliverySession(clientId, session, session.mediaDeliverySessionId, session.messenger)
+            }
+        }
         notificationChannelController = NotificationChannelController(
             serviceAccessInformationController::handleNotifiedServiceAccessInformation,
             dynamicPolicyController::handleNotification,
