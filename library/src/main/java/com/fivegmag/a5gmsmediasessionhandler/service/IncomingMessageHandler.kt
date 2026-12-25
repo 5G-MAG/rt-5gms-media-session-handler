@@ -70,6 +70,17 @@ class IncomingMessageHandler(
 
     companion object {
         const val TAG = "5GMS-IncomingMessageHandler"
+
+        /**
+         * The Service Access Information that the application supplies with createMediaDeliverySession (clause 5.1 of TS 26.512: "this may be supplied
+         * directly to the Media Session Handler at reference point M6u as additional parameters"); null when it supplies none. Implementation choice (the
+         * specification is silent): the key SERVICE_ACCESS_INFORMATION and the Parcelable.
+         */
+        internal fun suppliedServiceAccessInformationOf(bundle: Bundle): com.fivegmag.a5gmscommonlibrary.models.ServiceAccessInformation? {
+            bundle.classLoader = com.fivegmag.a5gmscommonlibrary.models.ServiceAccessInformation::class.java.classLoader
+            @Suppress("DEPRECATION")
+            return bundle.getParcelable(SessionHandlerBundleKeys.SERVICE_ACCESS_INFORMATION)
+        }
     }
 
 
@@ -352,7 +363,8 @@ class IncomingMessageHandler(
         responseMessenger: Messenger?,
         accessToken: String? = null,
         domainNames: List<String> = emptyList(),
-        launch: ImplicitLaunch? = null
+        launch: ImplicitLaunch? = null,
+        suppliedServiceAccessInformation: com.fivegmag.a5gmscommonlibrary.models.ServiceAccessInformation? = null
     ): Boolean {
         endReplacedSession(clientId, responseMessenger)
         resetClientSession(clientId)
@@ -369,7 +381,8 @@ class IncomingMessageHandler(
             serviceAccessInformation = withContext(Dispatchers.IO) {
                 serviceAccessInformationController.updateServiceAccessInformation(
                     serviceListEntry,
-                    clientId
+                    clientId,
+                    suppliedServiceAccessInformation
                 )
             }
             // clause 4.8.3.3 items 1 and 2: the Media Entry Point of an implicit launch is the one that media-entry-point names or one that passes the filters
@@ -618,9 +631,10 @@ class IncomingMessageHandler(
         val serviceListEntry = ServiceListEntry(serviceId, contentId ?: "", entryPoints)
         val accessToken = bundle.getString(SessionHandlerBundleKeys.ACCESS_TOKEN)
         val domainNames = bundle.getStringArrayList(SessionHandlerBundleKeys.DOMAIN_NAMES) ?: emptyList<String>()
+        val supplied = suppliedServiceAccessInformationOf(bundle)
 
         CoroutineScope(Dispatchers.Main).launch {
-            val succeeded = startMediaDeliverySession(serviceListEntry, clientId, responseMessenger, accessToken, domainNames, operationPointLaunch)
+            val succeeded = startMediaDeliverySession(serviceListEntry, clientId, responseMessenger, accessToken, domainNames, operationPointLaunch, supplied)
             val reply = Bundle()
             reply.putString(
                 SessionHandlerBundleKeys.MEDIA_DELIVERY_SESSION_IDENTIFIER,

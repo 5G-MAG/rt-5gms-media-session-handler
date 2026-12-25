@@ -181,10 +181,20 @@ class ServiceAccessInformationController(
         }
     }
 
+    /**
+     * The Service Access Information of the media delivery session: the one that the application supplied (clause 5.1 of TS 26.512, "supplied directly to the
+     * Media Session Handler ... as additional parameters"), which is used as it is, without a request to the Media AF, a cached copy or a refresh; otherwise
+     * the one acquired from the Media AF at M5 (clause 5.4.2.1 of TS 26.510).
+     */
     suspend fun updateServiceAccessInformation(
         serviceListEntry: ServiceListEntry?,
-        clientId: Int
+        clientId: Int,
+        supplied: ServiceAccessInformation? = null
     ): ServiceAccessInformation? {
+        if (supplied != null) {
+            adoptServiceAccessInformation(clientId, supplied, clientsSessionData[clientId]?.serviceAccessInformationSessionData?.serviceAccessInformation)
+            return supplied
+        }
         val data = clientsSessionData[clientId]?.serviceAccessInformationSessionData
         val key = ServiceAccessInformationCacheKey(data?.m5BaseUrl, serviceListEntry!!.externalServiceId, clientsSessionData[clientId]?.accessToken)
         data?.cacheKey = key
