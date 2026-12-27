@@ -8,7 +8,7 @@ import org.junit.Test
 
 class ReportingWindowUnitTest {
     @Test
-    fun withoutOffsetAndDurationReportingCoversTheWholeSession() {
+    fun case_14784eab4e7c_26f0950f7dc0_withoutOffsetAndDurationReportingCoversTheWholeSession() {
         val window = ReportingWindow(null, null)
         assertTrue(window.contains(0))
         assertTrue(window.contains(3_600_000))
@@ -16,7 +16,7 @@ class ReportingWindowUnitTest {
     }
 
     @Test
-    fun reportingStartsAtTheOffset() {
+    fun case_14784eab4e7c_reportingStartsAtTheOffset() {
         val window = ReportingWindow(10, null)
         assertFalse(window.contains(9_999))
         assertTrue(window.contains(10_000))
@@ -24,7 +24,7 @@ class ReportingWindowUnitTest {
     }
 
     @Test
-    fun reportingStopsTheDurationAfterTheOffset() {
+    fun case_26f0950f7dc0_reportingStopsTheDurationAfterTheOffset() {
         val window = ReportingWindow(10, 20)
         assertFalse(window.contains(5_000))
         assertTrue(window.contains(10_000))
@@ -34,7 +34,7 @@ class ReportingWindowUnitTest {
     }
 
     @Test
-    fun aDurationOfZeroIsASingleReportAtTheOffset() {
+    fun case_26f0950f7dc0_aDurationOfZeroIsASingleReportAtTheOffset() {
         val window = ReportingWindow(7, 0)
         assertTrue(window.isSingleReport)
         assertEquals(7_000, window.startOffsetMs)
@@ -43,7 +43,7 @@ class ReportingWindowUnitTest {
     }
 
     @Test
-    fun aNegativeValueIsTakenAsZero() {
+    fun case_14784eab4e7c_26f0950f7dc0_aNegativeValueIsTakenAsZero() {
         val window = ReportingWindow(-5, -1)
         assertEquals(0, window.startOffsetMs)
         assertTrue(window.contains(0))

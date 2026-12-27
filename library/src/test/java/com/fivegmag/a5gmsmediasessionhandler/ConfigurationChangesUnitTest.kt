@@ -66,7 +66,7 @@ class ConfigurationChangesUnitTest {
     }
 
     @Test
-    fun aConsumptionConfigurationThatAppearsInARunningSessionIsActivated() {
+    fun case_7ddd962b7151_befa9dc8854c_aConsumptionConfigurationThatAppearsInARunningSessionIsActivated() {
         session(running = true)
         changed(sai(false, null), sai(true, null))
         val data = sessions[1]!!.consumptionReportingSessionData
@@ -87,7 +87,7 @@ class ConfigurationChangesUnitTest {
     }
 
     @Test
-    fun aConsumptionConfigurationThatDisappearsIsDeactivated() {
+    fun case_befa9dc8854c_aConsumptionConfigurationThatDisappearsIsDeactivated() {
         session(running = true)
         changed(sai(false, null), sai(true, null))
         changed(sai(true, null), sai(false, null))
@@ -225,7 +225,7 @@ class ConfigurationChangesUnitTest {
 
     // clause 5.3.6.1: the decision is made again whenever the configuration changes, not only when samplePercentage changes
     @Test
-    fun aChangeOfTheConsumptionConfigurationIsANewDraw() {
+    fun case_7ddd962b7151_aChangeOfTheConsumptionConfigurationIsANewDraw() {
         session(running = true)
         val before = consumptionSai(null)
         sessions[1]!!.serviceAccessInformationSessionData.serviceAccessInformation = before

@@ -66,13 +66,13 @@ class EndOfSessionReportWindowUnitTest {
     }
 
     @Test
-    fun theReportOfTheEndOfTheSessionIsNotSentOnceTheReportingDurationHasEnded() {
+    fun case_26f0950f7dc0_theReportOfTheEndOfTheSessionIsNotSentOnceTheReportingDurationHasEnded() {
         endOfSessionReport(durationSeconds = 5)
         assertEquals(0, af.requests.size)
     }
 
     @Test
-    fun theReportOfTheEndOfTheSessionIsSentWhileTheReportingWindowIsOpen() {
+    fun case_26f0950f7dc0_theReportOfTheEndOfTheSessionIsSentWhileTheReportingWindowIsOpen() {
         endOfSessionReport(durationSeconds = 3600)
         assertEquals(1, af.requests.size)
     }

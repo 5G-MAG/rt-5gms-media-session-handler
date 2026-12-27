@@ -52,7 +52,7 @@ class ReportRetryUnitTest {
     }
 
     @Test
-    fun aConsumptionReportThatGot503IsSentAgainAfterRetryAfter() {
+    fun case_9308e45e665f_aConsumptionReportThatGot503IsSentAgainAfterRetryAfter() {
         sessions[1]!!.consumptionReportingSessionData.api = retrofit.create(IConsumptionReportingApi::class.java)
         af.answerOnce("POST", "provisioning-sessions/ps1/consumption-reporting/", MediaAfDouble.Response(503, retryAfter = "0"))
         af.answer("POST", "provisioning-sessions/ps1/consumption-reporting/", MediaAfDouble.Response(204))

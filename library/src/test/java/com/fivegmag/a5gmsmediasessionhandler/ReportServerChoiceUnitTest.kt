@@ -61,7 +61,7 @@ class ReportServerChoiceUnitTest {
     }
 
     @Test
-    fun eachConsumptionReportGoesToAnAddressChosenAtRandom() {
+    fun case_496f2b7ee48f_eachConsumptionReportGoesToAnAddressChosenAtRandom() {
         repeat(reports) { consumption.postConsumptionReport(1, """{"sessionId":"s"}""") }
         waitForAll()
         bothWereUsed()
