@@ -70,12 +70,13 @@ class M5ClientsUnitTest {
 
     // Clause 5.3.3.3
     @Test
-    fun retrievesADynamicPolicy() {
+    fun case_0120596e6700_retrievesADynamicPolicy() {
         af.answer("GET", "$base/dynamic-policies/d1", MediaAfDouble.Response(200, policyJson))
         val result = dp.retrieve("ps1", "d1")
         assertTrue(result.isSuccess)
         assertTrue(result.resource!!.qoSMonitoringEnabled!!)
         assertEquals("GET", af.requests.single().method)
+        assertEquals("/3gpp-maf-session-handling/v1/provisioning-sessions/ps1/dynamic-policies/d1", af.requests.single().path)
     }
 
     // Clause 5.3.3.4: PUT replaces; 204 is "no change" and has no body
