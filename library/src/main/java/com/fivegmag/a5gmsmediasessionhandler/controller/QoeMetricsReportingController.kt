@@ -198,7 +198,7 @@ class QoeMetricsReportingController(
         if (serviceAccessInformation?.clientMetricsReportingConfigurations != null) {
             return getQoeMetricsRequestsByClientMetricsReportingConfigurations(
                 ArrayList(serviceAccessInformation.clientMetricsReportingConfigurations!!.filter {
-                    appliesTo(clientId, it, mediaEntryPointUrl) && drawnForCmcd(clientId, it)
+                    appliesTo(clientId, it, mediaEntryPointUrl) && selectedByTheDraw(clientId, it)
                 }),
                 serviceAccessInformation.locationReporting
             )
@@ -208,13 +208,12 @@ class QoeMetricsReportingController(
     }
 
     /**
-     * The player starts reporting CMCD as soon as it gets the configuration, so the draw of samplePercentage for a CMCD configuration is made
-     * here, before the playback request is built, and a configuration that the draw does not select is left out (TS 26.510 V19.2.0 clause 5.3.5.1:
-     * "...activate the metrics reporting procedure for the Metrics Reporting Configuration when the generated random number is of a lower value
-     * than the samplePercentage value."). The draw is kept in the session data and is not repeated. Other schemes always pass.
+     * The draw of samplePercentage is made before the playback request is built, because the Media Player is asked to create a metrics collection job
+     * only for a configuration that the draw selects (clause 4.9.2 of TS 26.512: "If metrics are reported for the session, the Media Session
+     * Handler shall request the Media Player to create a metrics collection job"). The draw is kept in the session data and is not repeated when the
+     * session becomes READY.
      */
-    private fun drawnForCmcd(clientId: Int, configuration: ClientMetricsReportingConfiguration): Boolean {
-        if (!CmcdSchemes.KEYS.containsKey(configuration.scheme)) return true
+    private fun selectedByTheDraw(clientId: Int, configuration: ClientMetricsReportingConfiguration): Boolean {
         val session = clientsSessionData[clientId] ?: return true
         val entry = session.qoeMetricsReportingSessionData.getOrPut(configuration.metricsReportingConfigurationId) { QoeMetricsReportingSessionDataEntry() }
         if (!entry.drawn) {
@@ -492,11 +491,11 @@ class QoeMetricsReportingController(
             clientMetricsReportingConfiguration.metricsReportingConfigurationId
         ) ?: return
         entry.sessionStartMs = nowMs()
-        if (!(entry.drawn && CmcdSchemes.KEYS.containsKey(clientMetricsReportingConfiguration.scheme))) {
+        if (!entry.drawn) {
             entry.selected = shouldReportAccordingToSamplePercentage(clientMetricsReportingConfiguration.samplePercentage)
             entry.drawnFor = clientMetricsReportingConfiguration
-            // the player is told this draw for a CMCD configuration, so it is not repeated
-            if (isCmcd(clientMetricsReportingConfiguration)) entry.drawn = true
+            // the Media Player is told this draw when the job is requested, so it is not repeated
+            entry.drawn = true
         }
         if (entry.selected) {
             activate(clientId, entry)

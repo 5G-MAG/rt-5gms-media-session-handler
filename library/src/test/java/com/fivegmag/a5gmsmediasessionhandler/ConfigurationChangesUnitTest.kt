@@ -193,15 +193,16 @@ class ConfigurationChangesUnitTest {
         return Gson().fromJson("{\"provisioningSessionId\":\"ps1\",\"clientMetricsReportingConfigurations\":[$list]}", ServiceAccessInformation::class.java)
     }
 
-    // clause 5.3.5.1: the draw of samplePercentage decides whether the procedure is activated; the player reports CMCD from the start
+    // clause 5.3.5.1: the draw of samplePercentage decides whether the procedure is activated; clause 4.9.2 of TS 26.512: the job is requested only if metrics are reported
     @Test
-    fun aCmcdConfigurationThatTheDrawDoesNotSelectIsNotHandedToThePlayer() {
+    fun aConfigurationThatTheDrawDoesNotSelectIsNotHandedToThePlayer() {
         session(running = false)
         val cmcd = com.fivegmag.a5gmscommonlibrary.helpers.CmcdSchemes.REQUEST
+        val qm10 = "urn:3GPP:ns:PSS:DASH:QM10"
         val requests = qoe.getQoeMetricsRequests(
-            1, saiWith("drawn" to (cmcd to 100), "notDrawn" to (cmcd to 0), "qm10" to ("urn:3GPP:ns:PSS:DASH:QM10" to 0)), null
+            1, saiWith("drawn" to (cmcd to 100), "notDrawn" to (cmcd to 0), "qm10" to (qm10 to 0), "qm10drawn" to (qm10 to 100)), null
         )
-        assertEquals(listOf("drawn", "qm10"), requests.map { it.metricsReportingConfigurationId })
+        assertEquals(listOf("drawn", "qm10drawn"), requests.map { it.metricsReportingConfigurationId })
     }
 
     @Test
