@@ -77,7 +77,7 @@ class DynamicPolicyServiceUnitTest {
 
     // TS 26.510 V19.2.0 clause 11.3.1: the Service Operation Points are the policy template bindings of the Service Access Information
     @Test
-    fun theServiceOperationPointsShowWhichOnesPreferL4s() {
+    fun case_744e3da7567f_theServiceOperationPointsShowWhichOnesPreferL4s() {
         val points = service().serviceOperationPoints()
         assertEquals(listOf("sop-qos", "sop-bdt"), points.map { it.externalReference })
         assertTrue(points[0].l4SEnablementPreference)
@@ -144,7 +144,7 @@ class DynamicPolicyServiceUnitTest {
 
     // Table 11.3.1.2-2 and 11.3.2-2: return values, POLICY_ACTIVATED, L4S_ENABLED and QOS_MONITORING_ENABLED
     @Test
-    fun activatePolicyReturnsTheRatesAndTheFlagsAndSendsTheEvents() {
+    fun case_0930e3e99e2c_de5197af8bb3_1f978f1666c3_437085d45d0b_activatePolicyReturnsTheRatesAndTheFlagsAndSendsTheEvents() {
         capabilities = setOf(MediaPlayerCapabilities.CAPABILITY_L4S, MediaPlayerCapabilities.CAPABILITY_QOS)
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos", l4s = true, qosMonitoring = true), "http://af/d1"))
         val s = service()
@@ -171,7 +171,7 @@ class DynamicPolicyServiceUnitTest {
 
     // What is sent: the template of the point, a 5_TUPLE to each address of the Media AS, the QoS of the point, none of the Media AF's properties
     @Test
-    fun activatePolicySendsTheFlowsOfTheMediaAs() {
+    fun case_776f8ab8d581_0976f0f2036e_activatePolicySendsTheFlowsOfTheMediaAs() {
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos")))
         resolved = listOf("192.0.2.1", "192.0.2.9")
         service().activate("sop-qos", null, "video", "6 Mbps", null)
@@ -200,7 +200,7 @@ class DynamicPolicyServiceUnitTest {
 
     // Table 11.3.1.2-1: estimatedTransferVolume is required for a Background Data Transfer policy
     @Test
-    fun aBackgroundDataTransferPolicyNeedsTheEstimatedVolume() {
+    fun case_c1cc99c92f46_aBackgroundDataTransferPolicyNeedsTheEstimatedVolume() {
         val s = service()
         assertNull(s.activate("sop-bdt", null))
         assertEquals(listOf(SessionHandlerEvents.Error.ERROR_BACKGROUND_DATA_TRANSFER), names())
@@ -209,7 +209,7 @@ class DynamicPolicyServiceUnitTest {
     }
 
     @Test
-    fun aBackgroundDataTransferPolicyIsRequestedForTheNextWindowAndTheGrantIsReturned() {
+    fun case_0df16a76343b_aBackgroundDataTransferPolicyIsRequestedForTheNextWindowAndTheGrantIsReturned() {
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-bdt", withWindow = true, withQos = false)))
         val result = service().activate("sop-bdt", 5000L)!!
         assertEquals("2026-10-28T11:00:00Z", result.grantedBackgroundDataTransferWindows.single().timeWindow.stopTime)
@@ -237,7 +237,7 @@ class DynamicPolicyServiceUnitTest {
     }
 
     @Test
-    fun anUnknownPointOrATemplateThatTheMediaAfDoesNotKnowIsErrorInvalidServiceOperationPoint() {
+    fun case_3797dad15619_anUnknownPointOrATemplateThatTheMediaAfDoesNotKnowIsErrorInvalidServiceOperationPoint() {
         assertNull(service().activate("nope", null))
         assertTrue(af.requests.isEmpty())
         assertEquals(listOf(SessionHandlerEvents.Error.ERROR_INVALID_SERVICE_OPERATION_POINT), names())
@@ -279,7 +279,7 @@ class DynamicPolicyServiceUnitTest {
 
     // Clause 5.3.3.1: the flows of one media delivery session do not overlap, so a policy in force is replaced
     @Test
-    fun aSecondActivationReplacesThePolicyInForce() {
+    fun case_45ae130d3ffa_aSecondActivationReplacesThePolicyInForce() {
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos")))
         af.answer("PUT", base + "d1", MediaAfDouble.Response(200, policyJson("pt-bdt", withWindow = true)))
         val s = service()
@@ -291,7 +291,7 @@ class DynamicPolicyServiceUnitTest {
 
     // Table 11.3.1.3-2 and 11.3.2-2
     @Test
-    fun deactivatePolicyDestroysThePolicyAndSendsPolicyDeactivated() {
+    fun case_620a34576b68_deactivatePolicyDestroysThePolicyAndSendsPolicyDeactivated() {
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos")))
         af.answer("DELETE", base + "d1", MediaAfDouble.Response(204))
         val s = service()
@@ -339,7 +339,7 @@ class DynamicPolicyServiceUnitTest {
 
     // Table 11.3.2-1
     @Test
-    fun theStatusHoldsThePointTheQuotaTheFlagsAndTheResults() {
+    fun case_5c25f41c6c45_theStatusHoldsThePointTheQuotaTheFlagsAndTheResults() {
         capabilities = setOf(MediaPlayerCapabilities.CAPABILITY_L4S)
         assertNull(service().status())
         val withResults = policyJson("pt-bdt", l4s = true, qosMonitoring = true, withWindow = true).replace("\"qosEnforcement\"", "\"qoSMonitoringResults\":{\"dlDelays\":[7]},\"qosEnforcement\"")
@@ -358,7 +358,7 @@ class DynamicPolicyServiceUnitTest {
 
     // The policy is released at the Media AF when the media delivery session ends, without an event
     @Test
-    fun releaseDestroysThePolicyWithoutAnEvent() {
+    fun case_620a34576b68_releaseDestroysThePolicyWithoutAnEvent() {
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos")))
         af.answer("DELETE", base + "d1", MediaAfDouble.Response(204))
         val s = service()
@@ -372,7 +372,7 @@ class DynamicPolicyServiceUnitTest {
 
     // Clause 7.1.4.4: the strong entity tag that the Media AF gave for the instance is supplied as If-Match on update and delete
     @Test
-    fun anUpdateAndTheDeletionCarryTheStrongEntityTagOfTheInstance() {
+    fun case_45ae130d3ffa_anUpdateAndTheDeletionCarryTheStrongEntityTagOfTheInstance() {
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos"), headers = mapOf("ETag" to "\"v1\"")))
         af.answer("PUT", base + "d1", MediaAfDouble.Response(200, policyJson("pt-bdt", withWindow = true), headers = mapOf("ETag" to "\"v2\"")))
         af.answer("DELETE", base + "d1", MediaAfDouble.Response(204))
@@ -483,7 +483,7 @@ class DynamicPolicyServiceUnitTest {
 
     // Table 11.3.2-2: QOS_MONITORING_RESULTS carries the results; the status shows the latest
     @Test
-    fun qosMonitoringResultsAreSignalledAndKept() {
+    fun case_ddcaf32b8956_qosMonitoringResultsAreSignalledAndKept() {
         capabilities = setOf(MediaPlayerCapabilities.CAPABILITY_QOS)
         val s = activated()
         s.onNotification(notified(policyJson("pt-qos", qosMonitoring = true).replace("\"qosEnforcement\"", "\"qoSMonitoringResults\":{\"dlDelays\":[9],\"pdmf\":true},\"qosEnforcement\"")),
@@ -549,7 +549,7 @@ class DynamicPolicyServiceUnitTest {
     private val ended = BdtWindow(TimeWindow("2026-10-28T06:00:00Z", "2026-10-28T07:00:00Z"))
 
     @Test
-    fun aNewWindowIsABackgroundDataTransferOpportunity() {
+    fun case_a9aaf2313eca_b08580c769b1_aNewWindowIsABackgroundDataTransferOpportunity() {
         service().onServiceAccessInformationUpdated(saiWith(earlier), saiWith(earlier, later))
         assertEquals(listOf(SessionHandlerEvents.DynamicPolicy.BACKGROUND_DATA_TRANSFER_OPPORTUNITY), names())
         val payload = events[0].payload
@@ -575,7 +575,7 @@ class DynamicPolicyServiceUnitTest {
 
     // TS 26.512 V19.3.0 clause 4.7.3: l4SRequired only if the Media Player declares CAPABILITY_L4S (table 13.2.4-2) and the point prefers L4S
     @Test
-    fun l4sRequiredIsSetForAPreferringPointAndAPlayerThatDeclaresTheCapability() {
+    fun case_37c935fe991c_a34808515134_l4sRequiredIsSetForAPreferringPointAndAPlayerThatDeclaresTheCapability() {
         capabilities = setOf(MediaPlayerCapabilities.CAPABILITY_L4S, MediaPlayerCapabilities.CAPABILITY_QOS)
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos")))
         service().activate("sop-qos", null, null, "6 Mbps", "1 Mbps")
@@ -583,7 +583,7 @@ class DynamicPolicyServiceUnitTest {
     }
 
     @Test
-    fun l4sRequiredIsNotSetWhenThePlayerDoesNotDeclareTheCapability() {
+    fun case_a34808515134_l4sRequiredIsNotSetWhenThePlayerDoesNotDeclareTheCapability() {
         capabilities = setOf(MediaPlayerCapabilities.CAPABILITY_QOS)
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos")))
         service().activate("sop-qos", null, null, "6 Mbps", "1 Mbps")
@@ -592,7 +592,7 @@ class DynamicPolicyServiceUnitTest {
     }
 
     @Test
-    fun l4sRequiredIsNotSetForAPointThatDoesNotPreferL4s() {
+    fun case_a34808515134_l4sRequiredIsNotSetForAPointThatDoesNotPreferL4s() {
         capabilities = setOf(MediaPlayerCapabilities.CAPABILITY_L4S, MediaPlayerCapabilities.CAPABILITY_QOS)
         val plain = PolicyTemplateBinding("sop-plain", "pt-plain")
         val saiPlain = ServiceAccessInformation(
@@ -618,7 +618,7 @@ class DynamicPolicyServiceUnitTest {
 
     // Clause 4.7.3: "shall interrogate the capabilities of the Media Player": once per media delivery session, at the first activation
     @Test
-    fun thePlayerIsInterrogatedOnceAtTheFirstActivation() {
+    fun case_d98b8bb62392_thePlayerIsInterrogatedOnceAtTheFirstActivation() {
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos")))
         af.answer("PUT", base + "d1", MediaAfDouble.Response(204))
         val s = service()
@@ -631,7 +631,7 @@ class DynamicPolicyServiceUnitTest {
 
     // Table 11.3.1.2-2: l4SEnabled is the activation "by both the Media AF and by the Media Access Function"
     @Test
-    fun l4sEnabledIsReportedOnlyForAPlayerWithTheCapability() {
+    fun case_62a1cc8f353e_l4sEnabledIsReportedOnlyForAPlayerWithTheCapability() {
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos", l4s = true)))
         val s = service()
         val result = s.activate("sop-qos", null, null, "6 Mbps", "1 Mbps")!!
@@ -656,7 +656,7 @@ class DynamicPolicyServiceUnitTest {
 
     // TS 26.512 V19.3.0 clause 4.7.3: qoSMonitoringRequired only if the Media Player is capable of consuming QoS monitoring results (CAPABILITY_QOS)
     @Test
-    fun qosMonitoringRequiredIsSetOnlyForAPlayerThatDeclaresCapabilityQos() {
+    fun case_51ee35322742_37c935fe991c_qosMonitoringRequiredIsSetOnlyForAPlayerThatDeclaresCapabilityQos() {
         capabilities = setOf(MediaPlayerCapabilities.CAPABILITY_QOS)
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos")))
         service().activate("sop-qos", null, null, "6 Mbps", "1 Mbps")
@@ -730,7 +730,7 @@ class DynamicPolicyServiceUnitTest {
 
     // the Media AF enabled monitoring although the point does not prefer it: a Media Player that cannot consume the results is not sent them
     @Test
-    fun theQosMonitoringEventsGoOnlyToAPlayerWithCapabilityQos() {
+    fun case_437085d45d0b_1f978f1666c3_theQosMonitoringEventsGoOnlyToAPlayerWithCapabilityQos() {
         capabilities = emptySet()
         val saiPlain = ServiceAccessInformation(
             "ps1", null, null, null, null,
@@ -751,7 +751,7 @@ class DynamicPolicyServiceUnitTest {
 
     // Clause 5.4.3: the Media Access Function names the new Service Operation Point; a Dynamic Policy is instantiated unless the one in force satisfies it
     @Test
-    fun aChangeOfTheServiceOperationPointInstantiatesAPolicyForIt() {
+    fun case_4a8078443f06_aChangeOfTheServiceOperationPointInstantiatesAPolicyForIt() {
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos")))
         val s = service()
         val result = s.onOperationPointChanged("sop-qos", "6 Mbps", "1 Mbps")
@@ -762,7 +762,7 @@ class DynamicPolicyServiceUnitTest {
     }
 
     @Test
-    fun aChangeToThePointThatIsInForceWithTheSameTargetInstantiatesNothing() {
+    fun case_4a8078443f06_aChangeToThePointThatIsInForceWithTheSameTargetInstantiatesNothing() {
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos")))
         val s = service()
         s.onOperationPointChanged("sop-qos", "6 Mbps", "1 Mbps")

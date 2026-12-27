@@ -48,6 +48,7 @@ fun requestBundle(vararg entries: Pair<String, Any?>): Bundle {
         when {
             value is String -> every { bundle.getString(key) } returns value
             value is Boolean -> every { bundle.getBoolean(key) } returns value
+            value is Long -> every { bundle.getLong(key) } returns value
             value is Parcelable -> every { bundle.getParcelable<Parcelable>(key) } returns value
             value is List<*> && value.all { it is String } -> every { bundle.getStringArrayList(key) } returns ArrayList(value as List<String>)
             value is List<*> -> every { bundle.getParcelableArrayList<Parcelable>(key) } returns ArrayList(value as List<Parcelable>)
