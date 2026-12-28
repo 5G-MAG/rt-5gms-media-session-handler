@@ -142,7 +142,7 @@ class DynamicPolicyServiceUnitTest {
         assertTrue(events.isEmpty())
     }
 
-    // Table 11.3.1.2-2 and 11.3.2-2: return values, POLICY_ACTIVATED, L4S_ENABLED and QOS_MONITORING_ENABLED
+    // Table 11.3.1.2-2 and 11.3.2-2: return values, POLICY_ACTIVATED, L4S_ENABLED and QOS_MONITORING_ENABLED (clause 11.3.1.2: the notification is sent if the flag is true)
     @Test
     fun case_0930e3e99e2c_de5197af8bb3_1f978f1666c3_437085d45d0b_activatePolicyReturnsTheRatesAndTheFlagsAndSendsTheEvents() {
         capabilities = setOf(MediaPlayerCapabilities.CAPABILITY_L4S, MediaPlayerCapabilities.CAPABILITY_QOS)
@@ -728,24 +728,50 @@ class DynamicPolicyServiceUnitTest {
         assertNotNull(service().activate("sop-bdt", 1000L))
     }
 
-    // the Media AF enabled monitoring although the point does not prefer it: a Media Player that cannot consume the results is not sent them
+    // Clause 11.3.1.2: QOS_MONITORING_ENABLED is sent if the qoSMonitoringEnabled flag of the return value is true, and clause 5.4.3: QOS_MONITORING_RESULTS
+    // when the Media AF notifies the results. The capabilities of the Media Player do not enter: whether a Media Player consumes them is decided by
+    // its subscription (clause 4.9.3), and the Media AF enabled monitoring here although the point does not prefer it
+    private fun plainAccess() = ServiceAccessInformation(
+        "ps1", null, null, null, null,
+        dynamicPolicyInvocationConfiguration = DynamicPolicyInvocationConfiguration(arrayListOf(af.baseUrl), arrayListOf(PolicyTemplateBinding("sop-plain", "pt-plain")), arrayListOf("5_TUPLE"))
+    )
+
     @Test
-    fun case_437085d45d0b_1f978f1666c3_theQosMonitoringEventsGoOnlyToAPlayerWithCapabilityQos() {
+    fun case_437085d45d0b_1f978f1666c3_qosMonitoringEnabledIsSentWhenTheMediaAfEnabledItWhateverTheCapabilitiesOfThePlayer() {
         capabilities = emptySet()
-        val saiPlain = ServiceAccessInformation(
-            "ps1", null, null, null, null,
-            dynamicPolicyInvocationConfiguration = DynamicPolicyInvocationConfiguration(arrayListOf(af.baseUrl), arrayListOf(PolicyTemplateBinding("sop-plain", "pt-plain")), arrayListOf("5_TUPLE"))
-        )
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-plain", qosMonitoring = true)))
-        val s = service(access = saiPlain)
+        val s = service(access = plainAccess())
         val result = s.activate("sop-plain", null, null, "6 Mbps", "1 Mbps")!!
         assertTrue(result.qoSMonitoringEnabled)
-        assertEquals(listOf(SessionHandlerEvents.DynamicPolicy.POLICY_ACTIVATED), names())
+        assertEquals(listOf(SessionHandlerEvents.DynamicPolicy.POLICY_ACTIVATED, SessionHandlerEvents.DynamicPolicy.QOS_MONITORING_ENABLED), names())
+        assertEquals(mapOf(Keys.MEDIA_DELIVERY_SESSION_IDENTIFIER to "s1"), events[1].payload)
+    }
+
+    // the Media AF confirms the monitoring later, in a notification that turns the flag to true
+    @Test
+    fun case_437085d45d0b_qosMonitoringEnabledIsSentWhenANotificationTurnsTheFlagOnWhateverTheCapabilitiesOfThePlayer() {
+        capabilities = emptySet()
+        af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-plain")))
+        val s = service(access = plainAccess())
+        assertFalse(s.activate("sop-plain", null, null, "6 Mbps", "1 Mbps")!!.qoSMonitoringEnabled)
+        events.clear()
+        val withResults = notified(policyJson("pt-plain", qosMonitoring = true).replace("\"qosEnforcement\"", "\"qoSMonitoringResults\":{\"dlDelays\":[5]},\"qosEnforcement\""))
+        s.onNotification(withResults, DynamicPolicyService.REASON_QOS_MONITORING_RESULTS)
+        assertEquals(listOf(SessionHandlerEvents.DynamicPolicy.QOS_MONITORING_ENABLED, SessionHandlerEvents.DynamicPolicy.QOS_MONITORING_RESULTS), names())
+    }
+
+    @Test
+    fun case_437085d45d0b_1f978f1666c3_qosMonitoringResultsAreSentWhateverTheCapabilitiesOfThePlayerAndKeptInTheStatus() {
+        capabilities = emptySet()
+        af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-plain", qosMonitoring = true)))
+        val s = service(access = plainAccess())
+        assertTrue(s.activate("sop-plain", null, null, "6 Mbps", "1 Mbps")!!.qoSMonitoringEnabled)
         events.clear()
         val withResults = notified(policyJson("pt-plain", qosMonitoring = true).replace("\"qosEnforcement\"", "\"qoSMonitoringResults\":{\"dlDelays\":[7]},\"qosEnforcement\""))
         s.onNotification(withResults, DynamicPolicyService.REASON_QOS_MONITORING_RESULTS)
-        assertTrue(events.isEmpty())
-        // the status still holds the results (table 11.3.2-1)
+        assertEquals(listOf(SessionHandlerEvents.DynamicPolicy.QOS_MONITORING_RESULTS), names())
+        val sent = events[0].payload[Keys.QOS_MONITORING_RESULTS] as com.fivegmag.a5gmscommonlibrary.models.QosMonitoringReport
+        assertEquals(7, sent.dlDelays!![0])
         assertEquals(7, s.status()!!.qoSMonitoringResults!!.dlDelays!![0])
     }
 

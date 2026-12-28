@@ -53,8 +53,9 @@ data class ActivationResult(
  * the Media Access Function", so l4SEnabled, L4S_ENABLED and the status report ECN marking for L4S only for a Media Player with CAPABILITY_L4S.
  * qoSMonitoringRequired is set only if the Service Operation Point prefers QoS monitoring and the Media Player declares CAPABILITY_QOS (clause
  * 4.7.3), and a Service Operation Point that prefers QoS monitoring is not selected at all for a Media Player without it: it is refused with
- * ERROR_INVALID_SERVICE_OPERATION_POINT. The Media AF's qoSMonitoringEnabled is returned and kept in the status; QOS_MONITORING_ENABLED and QOS_MONITORING_RESULTS go only to
- * a Media Player with CAPABILITY_QOS, which clause 4.9.3 has subscribe to them ("If the Media Player is capable of consuming QoS monitoring results").
+ * ERROR_INVALID_SERVICE_OPERATION_POINT. The Media AF's qoSMonitoringEnabled is returned and kept in the status; QOS_MONITORING_ENABLED follows that flag
+ * (clause 11.3.1.2) and QOS_MONITORING_RESULTS the results that the Media AF notifies, whatever the capabilities of the Media Player: whether a Media Player
+ * consumes them is its own subscription (clause 4.9.3), which the events of a media delivery session follow by going to the client that holds the session.
  * A requirement needs a qosSpecification (clause 5.3.3.2 item 4), so neither flag is sent without target bit rates.
  */
 class DynamicPolicyService(
@@ -97,7 +98,6 @@ class DynamicPolicyService(
     private fun capabilitiesOfPlayer(): Set<String> = capabilities ?: playerCapabilities().also { capabilities = it }
 
     private fun isL4sCapable() = MediaPlayerCapabilities.CAPABILITY_L4S in (capabilities ?: emptySet())
-    private fun isQosCapable() = MediaPlayerCapabilities.CAPABILITY_QOS in (capabilities ?: emptySet())
 
     // the mediaTransportParameters that the policy in force carries: the policy that replaces it at a change of the Service Operation Point (clause 5.4.3)
     // keeps them, since that notification has none (implementation choice, the specification is silent)
@@ -297,7 +297,7 @@ class DynamicPolicyService(
             )
         )
         if (l4s) emit(ClientEvent.of(SessionHandlerEvents.DynamicPolicy.L4S_ENABLED, mediaDeliverySessionId))
-        if (qosMonitoring && isQosCapable()) emit(ClientEvent.of(SessionHandlerEvents.DynamicPolicy.QOS_MONITORING_ENABLED, mediaDeliverySessionId))
+        if (qosMonitoring) emit(ClientEvent.of(SessionHandlerEvents.DynamicPolicy.QOS_MONITORING_ENABLED, mediaDeliverySessionId))
         return result
     }
 
@@ -408,11 +408,11 @@ class DynamicPolicyService(
         // clause 10.2.3: the entityTag of the notification is the ETag of the resource that it carries
         policyTag = M5Calls.strongEntityTag(entityTag)
         if (notified.l4SEnabled == true && held.l4SEnabled != true && isL4sCapable()) emit(ClientEvent.of(SessionHandlerEvents.DynamicPolicy.L4S_ENABLED, mediaDeliverySessionId))
-        if (notified.qoSMonitoringEnabled == true && held.qoSMonitoringEnabled != true && isQosCapable()) {
+        if (notified.qoSMonitoringEnabled == true && held.qoSMonitoringEnabled != true) {
             emit(ClientEvent.of(SessionHandlerEvents.DynamicPolicy.QOS_MONITORING_ENABLED, mediaDeliverySessionId))
         }
         when (reason) {
-            REASON_QOS_MONITORING_RESULTS -> if (isQosCapable()) emit(
+            REASON_QOS_MONITORING_RESULTS -> emit(
                 ClientEvent.of(SessionHandlerEvents.DynamicPolicy.QOS_MONITORING_RESULTS, mediaDeliverySessionId, Keys.QOS_MONITORING_RESULTS to notified.qoSMonitoringResults)
             )
             REASON_WINDOW_CANCELLATION -> {

@@ -414,4 +414,35 @@ class DynamicPolicyRowsUnitTest {
         assertNotNull(sessions[second]!!.dynamicPolicyService!!.status())
         assertEquals("sop-plain", sessions[first]!!.dynamicPolicyService!!.status()!!.serviceOperationPointReference)
     }
+
+    // Clause 11.3.1.2 and clause 5.4.3: QOS_MONITORING_ENABLED follows the qoSMonitoringEnabled flag that the Media AF returned and QOS_MONITORING_RESULTS the
+    // results that it notified, for a Media Player that declares no CAPABILITY_QOS as well (clause 4.9.3 has the Media Player subscribe if it can consume the
+    // results). The messenger API has no separate subscription step: the events of a media delivery session go to the Messenger of the client that holds it
+    // and to no other client, whatever the capabilities of its Media Player
+    @Test
+    fun case_437085d45d0b_1f978f1666c3_theQosMonitoringEventsGoToTheClientThatHoldsTheSessionWhateverItsCapabilitiesAndToNoOtherClient() {
+        capabilities = emptySet()
+        val holder = mockk<Messenger>(relaxed = true)
+        val bystander = mockk<Messenger>(relaxed = true)
+        af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-plain", qosMonitoring = true)))
+        val first = started(saiOf(plainBinding), uid = 10101)
+        sessions[first]!!.messenger = holder
+        val second = started(saiOf(plainBinding), uid = 10202, domain = "media2.example")
+        sessions[second]!!.messenger = bystander
+
+        controller.handleActivatePolicy(
+            message(
+                SessionHandlerMessageTypes.ACTIVATE_POLICY, 10101, Keys.MEDIA_DELIVERY_SESSION_IDENTIFIER to "s1", Keys.SERVICE_OPERATION_POINT_REFERENCE to "sop-plain",
+                Keys.TARGET_DOWNLINK_BIT_RATE to "6 Mbps", Keys.TARGET_UPLINK_BIT_RATE to "1 Mbps"
+            )
+        )
+        verify(timeout = 5000) { outgoing.sendNotification(SessionHandlerEvents.DynamicPolicy.QOS_MONITORING_ENABLED, any(), holder) }
+        val withResults = Gson().fromJson(
+            policyJson("pt-plain", qosMonitoring = true).replace("\"qosEnforcement\"", "\"qoSMonitoringResults\":{\"dlDelays\":[7]},\"qosEnforcement\""), DynamicPolicy::class.java
+        )
+        controller.handleNotification(first, withResults, DynamicPolicyService.REASON_QOS_MONITORING_RESULTS, null)
+        verify(timeout = 5000) { outgoing.sendNotification(SessionHandlerEvents.DynamicPolicy.QOS_MONITORING_RESULTS, any(), holder) }
+        // the other client, which holds another media delivery session, is sent none of it
+        verify(exactly = 0) { outgoing.sendNotification(any(), any(), bystander) }
+    }
 }
