@@ -39,7 +39,7 @@ class M5ClientsUnitTest {
 
     // TS 26.510 V19.2.0 clause 5.3.3.2: POST on the collection, 201 with the new resource and its Location
     @Test
-    fun createsADynamicPolicy() {
+    fun case_367089d6666a_2fa293dee19e_createsADynamicPolicy() {
         af.answer("POST", "$base/dynamic-policies/", MediaAfDouble.Response(201, policyJson, "http://af/x/d1"))
         val result = dp.create("ps1", DynamicPolicy("s1", "pt1", arrayListOf()))
         assertEquals(201, result.code)
@@ -70,7 +70,7 @@ class M5ClientsUnitTest {
 
     // Clause 5.3.3.3
     @Test
-    fun case_0120596e6700_retrievesADynamicPolicy() {
+    fun case_0120596e6700_121b9c14deb7_retrievesADynamicPolicy() {
         af.answer("GET", "$base/dynamic-policies/d1", MediaAfDouble.Response(200, policyJson))
         val result = dp.retrieve("ps1", "d1")
         assertTrue(result.isSuccess)
@@ -145,7 +145,7 @@ class M5ClientsUnitTest {
 
     // Clauses 5.3.4.3, 5.3.4.6 and 5.3.4.7
     @Test
-    fun retrievesReplacesAndDestroysANetworkAssistanceSession() {
+    fun case_be2d7abb746d_dcd1eda79bd3_retrievesReplacesAndDestroysANetworkAssistanceSession() {
         af.answer("GET", "$base/network-assistance-sessions/n1", MediaAfDouble.Response(200, naJson))
         af.answer("PUT", "$base/network-assistance-sessions/n1", MediaAfDouble.Response(200, naJson))
         af.answer("DELETE", "$base/network-assistance-sessions/n1", MediaAfDouble.Response(204))
@@ -167,7 +167,7 @@ class M5ClientsUnitTest {
 
     // Clause 5.3.4.5: POST on the delivery boost sub-resource (the path of table 9.4.2-1), an OperationSuccessResponse in the answer
     @Test
-    fun requestsADeliveryBoost() {
+    fun case_14fd56492efe_requestsADeliveryBoost() {
         af.answer("POST", "$base/network-assistance-sessions/n1/boost-request", MediaAfDouble.Response(200, """{"success":true}"""))
         assertTrue(na.boostRequest("ps1", "n1").resource!!.success)
         af.answer("POST", "$base/network-assistance-sessions/n1/boost-request", MediaAfDouble.Response(403, """{"title":"refused"}"""))

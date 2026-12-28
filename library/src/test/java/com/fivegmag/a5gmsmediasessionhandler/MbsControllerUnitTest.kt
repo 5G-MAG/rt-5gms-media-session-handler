@@ -146,7 +146,7 @@ class MbsControllerUnitTest {
     // MBSTF Client, otherwise to the 5GMSd AS over M4d (case df4767aa0e95 of ProjectTrackers issue 134)
 
     @Test
-    fun case_df4767aa0e95_theManifestRequestGoesToTheMbsClientWhenTheServiceIsActiveAndTheMbsClientHostsTheManifest() {
+    fun case_df4767aa0e95_404849114ae3_theManifestRequestGoesToTheMbsClientWhenTheServiceIsActiveAndTheMbsClientHostsTheManifest() {
         mbs.hosted = "http://127.0.0.1:8080/content/live/manifest.mpd"
         controller.update(1, access())
         assertEquals("http://127.0.0.1:8080/content/live/manifest.mpd", controller.manifestOf(1, "https://media.example/live/manifest.mpd"))
@@ -196,7 +196,7 @@ class MbsControllerUnitTest {
     private val hostedManifest = "http://127.0.0.1:8080/content/live/manifest.mpd"
 
     @Test
-    fun case_df4767aa0e95_aServiceThatBecomesAvailableOnMbsDuringPlaybackMovesTheManifestRequestToTheMbsClient() {
+    fun case_df4767aa0e95_356831e73d7e_aServiceThatBecomesAvailableOnMbsDuringPlaybackMovesTheManifestRequestToTheMbsClient() {
         controller.update(1, access(null))
         controller.manifestAnnounced(1, null)
         // the Media AF gives updated Service Access Information with the MBS User Service (step 18 of clause 5.12.5.1 of TS 26.501), the service is activated (step 19)

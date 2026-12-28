@@ -79,7 +79,7 @@ class CmcdConfigurationUpdateUnitTest {
     }
 
     @Test
-    fun aNewCmcdConfigurationIsSentToThePlayer() {
+    fun case_f337570c76fc_aNewCmcdConfigurationIsSentToThePlayer() {
         val before = sai(configuration("c1", CmcdSchemes.REQUEST))
         start(before)
         change(before, sai(configuration("c1", CmcdSchemes.REQUEST), configuration("c2", CmcdSchemes.OBJECT)))

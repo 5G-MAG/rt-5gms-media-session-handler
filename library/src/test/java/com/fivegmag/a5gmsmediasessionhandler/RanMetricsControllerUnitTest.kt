@@ -121,7 +121,7 @@ class RanMetricsControllerUnitTest {
     }
 
     @Test
-    fun case_31118079ba80_theCommunicationServiceTypeDecidesWhetherTheMetricsAreCollected() {
+    fun case_31118079ba80_2a6cf2b2ded3_theCommunicationServiceTypeDecidesWhetherTheMetricsAreCollected() {
         modem.emit(nr(1, config("""communicationServiceType="unicast"""")))
         modem.emit(nr(2, config("""communicationServiceType="mbsMulticast"""")))
         modem.emit(nr(3, config("""communicationServiceType="mbsBroadcast"""")))

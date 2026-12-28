@@ -96,7 +96,7 @@ class ManifestLocationUpdateUnitTest {
     // step 18 of clause 5.12.5.1 of TS 26.501: the Media AF informs the Media Session Handler with updated Service Access Information; step 19: the Media Session
     // Handler initiates MBS content reception; step 20: once the service is ready, the content delivered on MBS is used by the Media Player
     @Test
-    fun case_ec02de0295f3_aServiceThatGetsAnMbsUserServiceDuringPlaybackTellsTheMediaStreamHandlerWhereTheManifestIsNow() {
+    fun case_ec02de0295f3_404849114ae3_aServiceThatGetsAnMbsUserServiceDuringPlaybackTellsTheMediaStreamHandlerWhereTheManifestIsNow() {
         answerWith(null)
         begin()
         strings.clear()

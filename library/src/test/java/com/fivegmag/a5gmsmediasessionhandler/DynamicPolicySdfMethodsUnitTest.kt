@@ -50,7 +50,7 @@ class DynamicPolicySdfMethodsUnitTest {
     private fun sentFlow() = JsonParser().parse(af.requests.single().body).asJsonObject["applicationFlowBindings"].asJsonArray[0].asJsonObject["applicationFlowDescription"].asJsonObject
 
     @Test
-    fun theFiveTupleIsUsedWhenItIsListed() {
+    fun case_312e17ee7df3_cba5a94a9364_theFiveTupleIsUsedWhenItIsListed() {
         activate("DOMAIN_NAME", "5_TUPLE", "2_TUPLE")
         assertEquals("5_TUPLE", sentFlow()["filterMethod"].asString)
         assertEquals("192.0.2.1", sentFlow()["packetFilter"].asJsonObject["destinationAddress"].asJsonObject["ipv4Addr"].asString)
@@ -70,7 +70,7 @@ class DynamicPolicySdfMethodsUnitTest {
 
     // exactly one of packetFilter and domainName; the addresses of the UE and of the Media AS are not needed
     @Test
-    fun aDomainNameIsDescribedByTheDomainNameAlone() {
+    fun case_252e7374b828_aDomainNameIsDescribedByTheDomainNameAlone() {
         activate("TYPE_OF_SERVICE_MARKING", "DOMAIN_NAME", endpoints = null)
         val flow = sentFlow()
         assertEquals("DOMAIN_NAME", flow["filterMethod"].asString)
@@ -92,7 +92,7 @@ class DynamicPolicySdfMethodsUnitTest {
     }
 
     @Test
-    fun theChoiceOfTheMethod() {
+    fun case_312e17ee7df3_cba5a94a9364_theChoiceOfTheMethod() {
         assertEquals("5_TUPLE", DynamicPolicyRequests.filterMethodFor(listOf("2_TUPLE", "5_TUPLE")))
         assertEquals("2_TUPLE", DynamicPolicyRequests.filterMethodFor(listOf("FLOW_LABEL", "2_TUPLE", "DOMAIN_NAME")))
         assertNull(DynamicPolicyRequests.filterMethodFor(listOf("FLOW_LABEL")))

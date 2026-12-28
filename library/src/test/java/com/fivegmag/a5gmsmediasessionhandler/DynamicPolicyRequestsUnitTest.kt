@@ -63,12 +63,15 @@ class DynamicPolicyRequestsUnitTest {
 
     // Clause 5.3.3.2 item 4: the three bit rates of a direction are all mandatory; a direction without a target takes that of the other
     @Test
-    fun theQosSpecificationComesFromTheTargetBitRates() {
+    fun case_3475d818e0b9_ed31984ca3ef_theQosSpecificationComesFromTheTargetBitRates() {
         assertNull(DynamicPolicyRequests.qosSpecification(null, null))
         val both = DynamicPolicyRequests.qosSpecification("6 Mbps", "1 Mbps")!!
         assertEquals("6 Mbps", both.downlinkBitRates.maximumRequestedBitRate)
         assertEquals("6 Mbps", both.downlinkBitRates.minimumRequestedBitRate)
         assertEquals("1 Mbps", both.uplinkBitRates.minimumDesiredBitRate)
+        assertEquals("6 Mbps", both.downlinkBitRates.minimumDesiredBitRate)
+        assertEquals("1 Mbps", both.uplinkBitRates.maximumRequestedBitRate)
+        assertEquals("1 Mbps", both.uplinkBitRates.minimumRequestedBitRate)
         assertEquals("6 Mbps", DynamicPolicyRequests.qosSpecification("6 Mbps", null)!!.uplinkBitRates.maximumRequestedBitRate)
     }
 

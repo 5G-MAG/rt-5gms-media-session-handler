@@ -224,7 +224,7 @@ class DynamicPolicyRowsUnitTest {
     // Table 9.3.3.3-1: windows has at least one window, "Windows when Background Data Transfers are requested by the Media Session Handler"; the
     // estimate of the volume is that of the current time window, in both directions (totalVolume)
     @Test
-    fun case_5be1c0901865_8df8ec0a0730_aBackgroundDataTransferPolicyAsksForTheOneWindowThatComesNextWithTheEstimatedVolume() {
+    fun case_5be1c0901865_8df8ec0a0730_1c8e13d462b9_aBackgroundDataTransferPolicyAsksForTheOneWindowThatComesNextWithTheEstimatedVolume() {
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-bdt", withWindow = true)))
         val s = service(saiOf(bdtBinding))
         assertNotNull(s.activate("sop-bdt", 123456L))
@@ -251,7 +251,7 @@ class DynamicPolicyRowsUnitTest {
     // members of the Dynamic Policy Instance that the invoker supplies (the media delivery session, the Policy Template, the application flow bindings with
     // their component reference, the QoS and the window) and none that the Media AF owns
     @Test
-    fun case_0976f0f2036e_776f8ab8d581_a7adcab26e7d_theRequestHoldsTheTemplateTheFlowsAndTheQosAndLeavesOutWhatTheMediaAfOwns() {
+    fun case_0976f0f2036e_776f8ab8d581_a7adcab26e7d_a62d3754e254_1300c475ed98_theRequestHoldsTheTemplateTheFlowsAndTheQosAndLeavesOutWhatTheMediaAfOwns() {
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos", l4s = true, qosMonitoring = true)))
         val s = service(saiOf(qosBinding))
         assertNotNull(s.activate("sop-qos", null, "video", "6 Mbps", "1 Mbps"))
@@ -282,7 +282,7 @@ class DynamicPolicyRowsUnitTest {
     // Clause 9.3.2 and clauses 5.3.3.2, 5.3.3.4, 5.3.3.5: one of the serverAddresses of the dynamic policy invocation configuration (here the first),
     // under the Provisioning Session of the Service Access Information; a Dynamic Policy Instance is created, replaced and destroyed there
     @Test
-    fun case_558573d2d204_ce08e291f6c5_82de56808fa6_thePolicyTemplateIsInstantiatedReplacedAndDestroyedAtTheFirstServerAddress() {
+    fun case_558573d2d204_ce08e291f6c5_82de56808fa6_5e9f8443c013_367089d6666a_thePolicyTemplateIsInstantiatedReplacedAndDestroyedAtTheFirstServerAddress() {
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-plain"), headers = mapOf("ETag" to "\"v1\"")))
         af.answer("PUT", base + "d1", MediaAfDouble.Response(200, policyJson("pt-other"), headers = mapOf("ETag" to "\"v2\"")))
         af.answer("DELETE", base + "d1", MediaAfDouble.Response(204))
@@ -345,7 +345,7 @@ class DynamicPolicyRowsUnitTest {
     // the target QoS; the estimated transfer volume is optional (required for a Background Data Transfer policy, at least 1 byte); the Media Session
     // Handler conveys the request to the Media AF and returns the outcome in the reply
     @Test
-    fun case_c7f207666e6f_d730e21b469e_bb571f00afc5_dff22e31b39d_c1cc99c92f46_activatePolicyConveysTheRequestToTheMediaAfAndReturnsItsOutcome() {
+    fun case_c7f207666e6f_d730e21b469e_bb571f00afc5_dff22e31b39d_c1cc99c92f46_7ff12d1d4f06_activatePolicyConveysTheRequestToTheMediaAfAndReturnsItsOutcome() {
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-plain", rate = "5 Mbps")))
         started(saiOf(plainBinding, liveBdtBinding))
         controller.handleActivatePolicy(

@@ -58,7 +58,7 @@ class CmcdNoM5ReportingUnitTest {
     }
 
     @Test
-    fun aCmcdConfigurationArmsNoTimerAndHasNoEndpoint() {
+    fun case_f337570c76fc_aCmcdConfigurationArmsNoTimerAndHasNoEndpoint() {
         session()
         start(sai("c1" to CmcdSchemes.REQUEST, "single1" to CmcdSchemes.OBJECT))
         for (id in listOf("c1", "single1")) {

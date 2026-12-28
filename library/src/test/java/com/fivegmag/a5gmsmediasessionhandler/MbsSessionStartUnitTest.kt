@@ -73,7 +73,7 @@ class MbsSessionStartUnitTest {
     private fun begin() = runBlocking { handler.startMediaDeliverySession(entry, 1, replyTo) }
 
     @Test
-    fun theMbsClientIsInvokedWhenTheSessionStarts() {
+    fun case_356831e73d7e_theMbsClientIsInvokedWhenTheSessionStarts() {
         MbsClients.current = mbs
         assertTrue(begin())
         assertEquals(listOf("activate(com.example.service)"), calls)

@@ -429,7 +429,7 @@ class DynamicPolicyServiceUnitTest {
 
     // Clause 5.3.3.2: a Media Client shall not attempt to instantiate more than one Dynamic Policy Instance at the same time that cites the same flow
     @Test
-    fun aFlowThatAnotherSessionOfTheClientHasAPolicyForIsNotInstantiatedAgain() {
+    fun case_06bb19b5826d_a69d49b69711_aFlowThatAnotherSessionOfTheClientHasAPolicyForIsNotInstantiatedAgain() {
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos")))
         val first = service()
         assertNotNull(first.activate("sop-qos", null, null, "6 Mbps", null))
@@ -445,7 +445,7 @@ class DynamicPolicyServiceUnitTest {
 
     // the policy in force of the session itself is replaced, not refused
     @Test
-    fun aSessionMayReplaceItsOwnPolicyForTheSameFlow() {
+    fun case_06bb19b5826d_aSessionMayReplaceItsOwnPolicyForTheSameFlow() {
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos")))
         af.answer("PUT", base + "d1", MediaAfDouble.Response(200, policyJson("pt-qos")))
         val s = service { emptyList() }
@@ -469,7 +469,7 @@ class DynamicPolicyServiceUnitTest {
 
     // Clauses 5.3.3.2 and 5.3.3.5: the sub-topic of the instance is subscribed to when it is created and left when it is destroyed
     @Test
-    fun theSubTopicOfTheInstanceIsSubscribedAndLeft() {
+    fun case_01a937744174_theSubTopicOfTheInstanceIsSubscribedAndLeft() {
         val topics = ArrayList<String>()
         af.answer("DELETE", base + "d1", MediaAfDouble.Response(204))
         val s = activated(topics)
@@ -618,7 +618,7 @@ class DynamicPolicyServiceUnitTest {
 
     // Clause 4.7.3: "shall interrogate the capabilities of the Media Player": once per media delivery session, at the first activation
     @Test
-    fun case_d98b8bb62392_thePlayerIsInterrogatedOnceAtTheFirstActivation() {
+    fun case_d98b8bb62392_984f825724e9_thePlayerIsInterrogatedOnceAtTheFirstActivation() {
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos")))
         af.answer("PUT", base + "d1", MediaAfDouble.Response(204))
         val s = service()
@@ -703,7 +703,7 @@ class DynamicPolicyServiceUnitTest {
     }
 
     @Test
-    fun case5926f4ddc5dd_aPolicyTemplateThatPrefersQosMonitoringIsSelectedForAPlayerWithTheCapability() {
+    fun case_5926f4ddc5dd_984f825724e9_aPolicyTemplateThatPrefersQosMonitoringIsSelectedForAPlayerWithTheCapability() {
         capabilities = setOf(MediaPlayerCapabilities.CAPABILITY_QOS)
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos", qosMonitoring = true)))
         assertNotNull(service().activate("sop-qos", null, null, "6 Mbps", "1 Mbps"))

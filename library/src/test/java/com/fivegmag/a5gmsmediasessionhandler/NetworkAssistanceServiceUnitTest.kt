@@ -56,7 +56,7 @@ class NetworkAssistanceServiceUnitTest {
 
     // Table 11.4.1.1-2 and 11.4.2-2: the Network Assistance Session is created first; the recommendation is returned and signalled
     @Test
-    fun aBitRateRecommendationCreatesTheSessionAndReturnsTheRates() {
+    fun case_5a6e50baf97b_d22b036f9821_aBitRateRecommendationCreatesTheSessionAndReturnsTheRates() {
         af.answer("POST", base, MediaAfDouble.Response(201, naJson()))
         answerRecommendation()
         val s = service()
@@ -101,7 +101,7 @@ class NetworkAssistanceServiceUnitTest {
 
     // "If it has not already done so": the second request does not create another session
     @Test
-    fun theSessionIsCreatedOnlyOnce() {
+    fun case_44967c6f6390_theSessionIsCreatedOnlyOnce() {
         af.answer("POST", base, MediaAfDouble.Response(201, naJson()))
         answerRecommendation()
         val s = service()
@@ -112,7 +112,7 @@ class NetworkAssistanceServiceUnitTest {
 
     // Clause 5.3.4.6: a change of the policy in force is notified to the Media AF by replacing the session
     @Test
-    fun aChangeOfThePolicyInForceReplacesTheSession() {
+    fun case_dcd1eda79bd3_aChangeOfThePolicyInForceReplacesTheSession() {
         af.answer("POST", base, MediaAfDouble.Response(201, naJson()))
         af.answer("PUT", base + "n1", MediaAfDouble.Response(200, naJson("pt2", "video")))
         answerRecommendation()
@@ -172,7 +172,7 @@ class NetworkAssistanceServiceUnitTest {
 
     // Table 11.4.2-3
     @Test
-    fun aRefusedRecommendationIsErrorBitRateRecommendation() {
+    fun case_97d460ea25a3_aRefusedRecommendationIsErrorBitRateRecommendation() {
         af.answer("POST", base, MediaAfDouble.Response(201, naJson()))
         af.answer("GET", base + "n1/recommendation", MediaAfDouble.Response(403, """{"title":"no rights","detail":"no recommendation"}"""))
         val s = service()
@@ -202,7 +202,7 @@ class NetworkAssistanceServiceUnitTest {
 
     // Table 11.4.1.2-2: true when the boost is granted
     @Test
-    fun aGrantedDeliveryBoostIsTrue() {
+    fun case_14fd56492efe_aGrantedDeliveryBoostIsTrue() {
         af.answer("POST", base, MediaAfDouble.Response(201, naJson()))
         af.answer("POST", base + "n1/boost-request", MediaAfDouble.Response(200, """{"success":true}"""))
         val s = service()
@@ -224,7 +224,7 @@ class NetworkAssistanceServiceUnitTest {
 
     // Table 11.4.2-3
     @Test
-    fun aRefusedDeliveryBoostIsErrorDeliveryBoost() {
+    fun case_97d460ea25a3_aRefusedDeliveryBoostIsErrorDeliveryBoost() {
         af.answer("POST", base, MediaAfDouble.Response(201, naJson()))
         af.answer("POST", base + "n1/boost-request", MediaAfDouble.Response(403, """{"title":"refused"}"""))
         val s = service()
@@ -308,7 +308,7 @@ class NetworkAssistanceServiceUnitTest {
 
     // Table 11.4.2-2: BIT_RATE_RECOMMENDATION when the Media AF publishes a new recommendation
     @Test
-    fun aNewRecommendationOfTheMediaAfIsSignalled() {
+    fun case_5a6e50baf97b_aNewRecommendationOfTheMediaAfIsSignalled() {
         val s = created()
         s.onNotification(notified("3 Mbps"))
         assertEquals(listOf(SessionHandlerEvents.NetworkAssistance.BIT_RATE_RECOMMENDATION), events.map { it.name })

@@ -81,7 +81,7 @@ class EdgeSessionStartUnitTest {
     private fun playbackRequested() = verify(exactly = 1) { outgoing.sendMessage(SessionHandlerMessageTypes.TRIGGER_PLAYBACK, any(), replyTo) }
 
     @Test
-    fun edgeResourcesAreDiscoveredBeforeThePlaybackIsRequested() {
+    fun case_8b955c8a36b9_edgeResourcesAreDiscoveredBeforeThePlaybackIsRequested() {
         serviceAccessInformation(edge)
         assertTrue(begin())
         assertEquals(1, ecs.requests.size)
@@ -129,7 +129,7 @@ class EdgeSessionStartUnitTest {
 
     // ProjectTrackers issue 149, case c984117586d2: the Media Stream Handler resolves the host name of the Media Entry Point to the selected EAS instance
     @Test
-    fun case_c984117586d2_thePlaybackRequestCarriesTheRecordOfTheHostNameForTheSelectedEas() {
+    fun case_c984117586d2_aa2559e28775_thePlaybackRequestCarriesTheRecordOfTheHostNameForTheSelectedEas() {
         ees.answer("POST", "/eees-easdiscovery/v1/eas-profiles/request-discovery", EdgeServerDouble.Response(200, """{"discoveredEas": [{"eas": {"easId": "5gms-as", "endPt": {"ipv4Addrs": ["192.0.2.10"]}}}]}"""))
         val requests = ArrayList<PlaybackRequest>()
         recordPlaybackRequests(requests)
