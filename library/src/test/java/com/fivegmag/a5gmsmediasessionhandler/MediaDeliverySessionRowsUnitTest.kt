@@ -266,4 +266,19 @@ class MediaDeliverySessionRowsUnitTest {
             unmockkConstructor(MqttAsyncClient::class)
         }
     }
+
+    // TS 26.510 clause 7.1.2.3: no default endpoint address of the Maf_SessionHandling service at M5 is specified, so the address comes from the application and
+    // nothing is requested from any address without it; clause 11.2.2.1: when an action fails the state is ERRORED and the application is told with ERROR_SESSION_HANDLING
+    @Test
+    fun case_3d89a73b1b9a_withoutTheAddressOfTheMediaAfNoRequestGoesToAnyAddressAndTheCreationEndsErrored() {
+        serve()
+        // the application did not name the Media AF at M5 (no SET_M5_ENDPOINT)
+        sessions[clientId] = ClientSessionData(replyTo)
+        val reply = create()
+        assertEquals(false, reply.values["succeeded"])
+        assertEquals(SessionHandlingStates.ERRORED, reply.values[Keys.SESSION_HANDLING_STATE])
+        assertTrue(af.requests.none { it.path.startsWith("/3gpp-maf-session-handling/") })
+        assertTrue(sent.any { it.event == SessionHandlerEvents.Error.ERROR_SESSION_HANDLING })
+        assertTrue(sent.none { it.event == SessionHandlerEvents.Notification.SESSION_HANDLING_ACTIVATED })
+    }
 }

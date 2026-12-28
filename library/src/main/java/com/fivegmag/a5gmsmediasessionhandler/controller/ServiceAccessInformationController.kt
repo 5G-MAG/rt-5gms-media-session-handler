@@ -249,8 +249,10 @@ class ServiceAccessInformationController(
                 null,
                 bearer(clientsSessionData[clientId]?.accessToken)
             )
+        // no endpoint at M5 was given (no default address is specified): nothing is requested, and the caller is told at once that there is no result
+        if (call == null) return null
         return suspendCancellableCoroutine { continuation ->
-            call?.enqueue(object : retrofit2.Callback<ServiceAccessInformation?> {
+            call.enqueue(object : retrofit2.Callback<ServiceAccessInformation?> {
 
                 override fun onResponse(
                     call: Call<ServiceAccessInformation?>,
