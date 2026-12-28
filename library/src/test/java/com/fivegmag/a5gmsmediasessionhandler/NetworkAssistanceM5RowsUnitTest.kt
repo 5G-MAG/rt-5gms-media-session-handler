@@ -120,7 +120,7 @@ class NetworkAssistanceM5RowsUnitTest {
 
     // Clause 9.4.2: the base URL is "one of the URLs selected from the networkAssistanceConfiguration.serverAddresses array" and the Provisioning Session identifier is that of the same Service Access Information
     @Test
-    fun case_0dd295af73f8_cfcb43d190c6_theSessionIsCreatedAtTheFirstServerAddressUnderTheProvisioningSessionOfTheServiceAccessInformation() {
+    fun case_0dd295af73f8_cfcb43d190c6_f9e05a2ec316_c24a9833c05b_e9908d1be182_25351de3c4b4_theSessionIsCreatedAtTheFirstServerAddressUnderTheProvisioningSessionOfTheServiceAccessInformation() {
         af.answer("POST", base, MediaAfDouble.Response(201, naJson()))
         af.answer("GET", base + "na-77/recommendation", MediaAfDouble.Response(200, """{"downlinkBitRates":$rates,"uplinkBitRates":$rates}"""))
         val s = service(sai(af.baseUrl, otherAf.baseUrl))

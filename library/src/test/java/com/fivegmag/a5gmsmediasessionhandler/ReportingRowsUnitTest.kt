@@ -216,7 +216,7 @@ class ReportingRowsUnitTest {
     // report is posted to {base URL of the serverAddresses}/provisioning-sessions/{provisioning session identifier of the same Service Access Information}/
     // consumption-reporting/ with POST (JSON body), and the Media Session Handler gives the application the report as status and as event
     @Test
-    fun case_c160925c7832_43f5d7dc1331_8d6598e40d9b_cb9a085d49eb_b9b4614259de_288109a08a43_aConsumptionReportIsPostedWithTheSessionIdentifierAndIsTheStatusUntilTheNextOne() {
+    fun case_c160925c7832_43f5d7dc1331_8d6598e40d9b_cb9a085d49eb_b9b4614259de_288109a08a43_0d6dbfc44754_c24a9833c05b_e9908d1be182_25351de3c4b4_aConsumptionReportIsPostedWithTheSessionIdentifierAndIsTheStatusUntilTheNextOne() {
         af.answer("POST", "provisioning-sessions/ps1/consumption-reporting/", MediaAfDouble.Response(204))
         begin(sai(consumption()))
         assertNull(sessions[clientId]!!.consumptionReportingSessionData.lastReport)

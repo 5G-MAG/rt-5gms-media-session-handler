@@ -39,7 +39,7 @@ class M5ClientsUnitTest {
 
     // TS 26.510 V19.2.0 clause 5.3.3.2: POST on the collection, 201 with the new resource and its Location
     @Test
-    fun case_367089d6666a_2fa293dee19e_createsADynamicPolicy() {
+    fun case_367089d6666a_2fa293dee19e_62ed1eeafd76_c24a9833c05b_createsADynamicPolicy() {
         af.answer("POST", "$base/dynamic-policies/", MediaAfDouble.Response(201, policyJson, "http://af/x/d1"))
         val result = dp.create("ps1", DynamicPolicy("s1", "pt1", arrayListOf()))
         assertEquals(201, result.code)
