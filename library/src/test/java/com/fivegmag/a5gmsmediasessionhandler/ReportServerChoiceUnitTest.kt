@@ -61,14 +61,14 @@ class ReportServerChoiceUnitTest {
     }
 
     @Test
-    fun case_496f2b7ee48f_eachConsumptionReportGoesToAnAddressChosenAtRandom() {
+    fun case_496f2b7ee48f_d637ac81a664_eachConsumptionReportGoesToAnAddressChosenAtRandom() {
         repeat(reports) { consumption.postConsumptionReport(1, """{"sessionId":"s"}""") }
         waitForAll()
         bothWereUsed()
     }
 
     @Test
-    fun eachMetricsReportGoesToAnAddressChosenAtRandom() {
+    fun case_55212eaacc47_eachMetricsReportGoesToAnAddressChosenAtRandom() {
         val configuration = Gson().fromJson(
             """{"metricsReportingConfigurationId":"c1","serverAddresses":["${first.baseUrl}","${second.baseUrl}"],"samplingPeriod":1000,"metrics":[]}""",
             ClientMetricsReportingConfiguration::class.java

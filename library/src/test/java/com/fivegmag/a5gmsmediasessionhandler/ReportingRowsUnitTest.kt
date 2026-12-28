@@ -244,7 +244,7 @@ class ReportingRowsUnitTest {
     // which is uniformly distributed in the range of 0 to 100, and [...] shall activate the consumption reporting procedure when the generated random number is
     // of a lower value than the samplePercentage value."
     @Test
-    fun case_a5e7ab90bc46_c935e3d96085_theProcedureIsActivatedAt100PercentAndOtherwiseWhenTheRandomNumberIsLowerThanThePercentage() {
+    fun case_a5e7ab90bc46_c935e3d96085_483c4ace3489_theProcedureIsActivatedAt100PercentAndOtherwiseWhenTheRandomNumberIsLowerThanThePercentage() {
         mockkConstructor(Utils::class)
         try {
             // the stub is given to the instances that are constructed after it
@@ -397,7 +397,7 @@ class ReportingRowsUnitTest {
     // Table 8.11.3-1 of TS 26.510: reportingInterval "shall be greater than zero. If not specified, a single final report shall be sent after the media delivery
     // session has ended": no timer without it (or with zero), and the report of the end of the session is posted
     @Test
-    fun case_2052c825a19e_withoutAReportingIntervalThereIsNoTimerAndOnlyTheFinalReportIsPosted() {
+    fun case_2052c825a19e_99294a77af69_a82d15e6ab87_withoutAReportingIntervalThereIsNoTimerAndOnlyTheFinalReportIsPosted() {
         af.answer("POST", "provisioning-sessions/ps1/metrics-reporting/none", MediaAfDouble.Response(204))
         af.answer("POST", "provisioning-sessions/ps1/metrics-reporting/zero", MediaAfDouble.Response(204))
         begin(sai(null, metrics("none", interval = null), metrics("zero", interval = 0)))

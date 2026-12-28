@@ -154,7 +154,7 @@ class ConfigurationChangesUnitTest {
     }
 
     @Test
-    fun aChangeOfLocationReportingDuringTheSessionIsPassedToThePlayer() {
+    fun case_6e08e1c710db_aChangeOfLocationReportingDuringTheSessionIsPassedToThePlayer() {
         session(running = true)
         changed(sai(false, null), sai(true, null, false))
         io.mockk.clearMocks(outgoing, answers = false)
@@ -225,7 +225,7 @@ class ConfigurationChangesUnitTest {
 
     // clause 5.3.6.1: the decision is made again whenever the configuration changes, not only when samplePercentage changes
     @Test
-    fun case_7ddd962b7151_aChangeOfTheConsumptionConfigurationIsANewDraw() {
+    fun case_7ddd962b7151_6e08e1c710db_aChangeOfTheConsumptionConfigurationIsANewDraw() {
         session(running = true)
         val before = consumptionSai(null)
         sessions[1]!!.serviceAccessInformationSessionData.serviceAccessInformation = before

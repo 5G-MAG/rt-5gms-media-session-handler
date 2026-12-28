@@ -19,7 +19,7 @@ class LocationFilterUnitTest {
     private val lteCell = UeCell("262", "01", 0x0042, null, 0x1A2B3C4)
 
     @Test
-    fun withoutAFilterTheUeIsEverywhere() {
+    fun case_ca9fd5d19ace_withoutAFilterTheUeIsEverywhere() {
         assertTrue(LocationFilter.isLocated(null, nrCell))
         assertTrue(LocationFilter.isLocated(emptyList(), null))
     }
@@ -30,7 +30,7 @@ class LocationFilterUnitTest {
     }
 
     @Test
-    fun aTrackingAreaMatchesByPlmnAndTac() {
+    fun case_63edd68d47a7_aTrackingAreaMatchesByPlmnAndTac() {
         val area = listOf(LocationArea5G(NetworkAreaInfo(tais = arrayListOf(Tai(plmn, "001234")))))
         assertTrue(LocationFilter.isLocated(area, nrCell))
         assertFalse(LocationFilter.isLocated(area, UeCell("262", "02", 0x1234, 0xABCDEF012, null)))
@@ -38,7 +38,7 @@ class LocationFilterUnitTest {
     }
 
     @Test
-    fun anNrCellMatchesByItsHexadecimalIdentity() {
+    fun case_63edd68d47a7_anNrCellMatchesByItsHexadecimalIdentity() {
         val area = listOf(LocationArea5G(NetworkAreaInfo(ncgis = arrayListOf(Ncgi(plmn, "0ABCDEF012")))))
         assertTrue(LocationFilter.isLocated(area, nrCell))
         assertFalse(LocationFilter.isLocated(area, UeCell("262", "01", 0x1234, 0x1, null)))

@@ -42,7 +42,7 @@ class VrMetricsReportingUnitTest {
     }
 
     @Test
-    fun aReportOfTheVrSchemeIsPostedAsAQoeReport() {
+    fun case_ff5e8bedd3a4_aReportOfTheVrSchemeIsPostedAsAQoeReport() {
         val configuration = Gson().fromJson(
             """{"metricsReportingConfigurationId":"vr1","scheme":"${MetricReportingSchemes.THREE_GPP_VR_METRIC_REPORTING}","serverAddresses":[],"samplingPeriod":1000,"metrics":[]}""",
             ClientMetricsReportingConfiguration::class.java

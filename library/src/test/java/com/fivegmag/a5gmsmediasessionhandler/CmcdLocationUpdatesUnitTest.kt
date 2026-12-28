@@ -65,7 +65,7 @@ class CmcdLocationUpdatesUnitTest {
     }
 
     @Test
-    fun aConfigurationWithoutLocationFilterSendsNothing() {
+    fun case_ca9fd5d19ace_aConfigurationWithoutLocationFilterSendsNothing() {
         qoe.startCmcdLocationUpdates(1, sai(CmcdSchemes.OBJECT, false), null)
         qoe.startCmcdLocationUpdates(1, sai(MetricReportingSchemes.THREE_GPP_DASH_METRIC_REPORTING, false), null)
         Thread.sleep(300)
@@ -76,13 +76,13 @@ class CmcdLocationUpdatesUnitTest {
     // CMCD (TS 26.510 V19.2.0 clause 8.11.3.1: "When present a Media Client shall collect the metrics only when it is located in these locations";
     // cases 83eef1cc6f6a and 7bad0d1abb82)
     @Test
-    fun case_83eef1cc6f6a_7bad0d1abb82_aQm10ConfigurationWithALocationFilterIsReportedToo() {
+    fun case_83eef1cc6f6a_7bad0d1abb82_dac9c49f0daf_aQm10ConfigurationWithALocationFilterIsReportedToo() {
         qoe.startCmcdLocationUpdates(1, sai(MetricReportingSchemes.THREE_GPP_DASH_METRIC_REPORTING, true), null)
         updates(1)
     }
 
     @Test
-    fun case_83eef1cc6f6a_7bad0d1abb82_aVrConfigurationWithALocationFilterIsReportedToo() {
+    fun case_83eef1cc6f6a_7bad0d1abb82_dac9c49f0daf_aVrConfigurationWithALocationFilterIsReportedToo() {
         qoe.startCmcdLocationUpdates(1, sai(MetricReportingSchemes.THREE_GPP_VR_METRIC_REPORTING, true), null)
         updates(1)
     }

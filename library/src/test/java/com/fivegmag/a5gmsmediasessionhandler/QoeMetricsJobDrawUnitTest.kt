@@ -80,7 +80,7 @@ class QoeMetricsJobDrawUnitTest {
     // shall be based on the samplePercentage attribute", and "If metrics are reported for the session, the Media Session Handler shall request the Media Player to
     // create a metrics collection job"
     @Test
-    fun case_6effdf2a871d_8769d565ba7c_4228cc69facc_97c2522f118f_aJobIsRequestedOnlyForAConfigurationThatTheDrawSelectsAndTheDrawIsMadeWhenTheSessionStarts() {
+    fun case_6effdf2a871d_8769d565ba7c_4228cc69facc_97c2522f118f_6b67d85bff94_789e24a835ae_aJobIsRequestedOnlyForAConfigurationThatTheDrawSelectsAndTheDrawIsMadeWhenTheSessionStarts() {
         val playback = begin(metrics("selected", 100), metrics("left-out", 0))
         assertEquals(listOf("selected"), playback.qoeMetricsRequests.map { it.metricsReportingConfigurationId })
         ready()
