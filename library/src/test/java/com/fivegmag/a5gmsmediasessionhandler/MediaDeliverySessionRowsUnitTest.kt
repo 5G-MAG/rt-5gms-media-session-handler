@@ -9,6 +9,7 @@ import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerMessageTypes
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlingStates
 import com.fivegmag.a5gmscommonlibrary.models.EntryPoint
 import com.fivegmag.a5gmscommonlibrary.models.ServiceAccessInformation
+import com.fivegmag.a5gmscommonlibrary.models.ServiceListEntry
 import com.fivegmag.a5gmscommonlibrary.models.StreamingAccess
 import com.fivegmag.a5gmscommonlibrary.session.PlaybackRequest
 import com.fivegmag.a5gmsmediasessionhandler.controller.ClientKey
@@ -29,6 +30,7 @@ import io.mockk.unmockkConstructor
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -297,5 +299,49 @@ class MediaDeliverySessionRowsUnitTest {
         val activated = sent.single { it.event == SessionHandlerEvents.Notification.SESSION_HANDLING_ACTIVATED }
         assertEquals(identifier, activated.values[Keys.MEDIA_DELIVERY_SESSION_IDENTIFIER])
         assertEquals(mpd.locator, activated.values[Keys.MEDIA_ENTRY_POINT_URL])
+    }
+
+    // TS 26.510 clause 5.4.2.1: "If it does not already have a fresh copy cached, the Media Session Handler shall attempt to acquire full Service Access Information for the
+    // specified external service identifier from the Media AF using the operation defined in clause 5.3.2.3 and, if successful, shall return the media delivery session
+    // identifier to the invoker of the API method". The first session of a service has no copy: the Media AF is asked. The copy that it leaves is fresh (max-age), so the next
+    // session of the service asks the Media AF for nothing and still gets an identifier of its own; a service that has no copy is asked for again
+    @Test
+    fun case_69714c3c8326_aFreshCopyIsUsedWithoutAskingTheMediaAfAndWithoutOneTheMediaAfIsAskedAndTheIdentifierIsReturnedInBothCases() {
+        val fresh = mapOf("Cache-Control" to "max-age=3600")
+        af.answer("GET", "service-access-information/svc-1", MediaAfDouble.Response(200, information(listOf(mpd)), headers = fresh))
+        af.answer("GET", "service-access-information/svc-2", MediaAfDouble.Response(200, information(listOf(mpd)), headers = fresh))
+        fun m5Requests() = af.requests.filter { it.path.startsWith("/3gpp-maf-session-handling/") }.map { it.method + " " + it.path }
+        val first = create()
+        assertEquals(true, first.values["succeeded"])
+        assertEquals(listOf("GET $saiPath"), m5Requests())
+        destroy(identifierOf(first))
+        val second = create()
+        assertEquals("the fresh copy of the first session is used", listOf("GET $saiPath"), m5Requests())
+        assertEquals(true, second.values["succeeded"])
+        assertNotEquals(identifierOf(first), identifierOf(second))
+        assertEquals(identifierOf(second), sessions[clientId]!!.mediaDeliverySessionId)
+        assertEquals(listOf(mpd.locator), playback()!!.entryPoints.map { it.locator })
+        assertEquals(identifierOf(second), playback()!!.mediaDeliverySessionIdentifier)
+        val other = create(serviceId = "svc-2")
+        assertEquals(true, other.values["succeeded"])
+        assertEquals(listOf("GET $saiPath", "GET ${saiPath.replace("svc-1", "svc-2")}"), m5Requests())
+    }
+
+    // TS 26.501 clause 5.10.5.1, step 9: "The application initiates the media streaming session through the Media Session Handler". The application that sends the service
+    // list entry of the service (START_PLAYBACK_BY_SERVICE_LIST_ENTRY_MESSAGE) makes the Media Session Handler ask the Media AF for the Service Access Information of the
+    // entry, assign the media delivery session identifier and give the Media Player the playback request with the Media Entry Point of the Service Access Information
+    @Test
+    fun case_bc8859b4c0dc_theApplicationThatSendsAServiceListEntryInitiatesTheMediaStreamingSessionThroughTheMediaSessionHandler() {
+        serve()
+        sent.clear()
+        handler.IncomingHandler().handleMessage(
+            edgeMessage(SessionHandlerMessageTypes.START_PLAYBACK_BY_SERVICE_LIST_ENTRY_MESSAGE, replyTo, "serviceListEntry" to ServiceListEntry("svc-1", "Movie 7", null))
+        )
+        waitFor("no TRIGGER_PLAYBACK for the service list entry") { playback() != null }
+        assertEquals(listOf("GET $saiPath"), af.requests.filter { it.path.startsWith("/3gpp-maf-session-handling/") }.map { it.method + " " + it.path })
+        val identifier = sessions[clientId]!!.mediaDeliverySessionId
+        assertEquals(listOf(mpd.locator), playback()!!.entryPoints.map { it.locator })
+        assertEquals(identifier, playback()!!.mediaDeliverySessionIdentifier)
+        assertEquals(SessionHandlingStates.ACTIVE, statusOf(identifier).values[Keys.SESSION_HANDLING_STATE])
     }
 }

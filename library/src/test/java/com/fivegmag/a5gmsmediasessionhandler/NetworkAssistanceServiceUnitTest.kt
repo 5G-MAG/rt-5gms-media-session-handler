@@ -55,8 +55,9 @@ class NetworkAssistanceServiceUnitTest {
     private fun answerRecommendation() = af.answer("GET", base + "n1/recommendation", MediaAfDouble.Response(200, """{"downlinkBitRates":$rates,"uplinkBitRates":$rates}"""))
 
     // Table 11.4.1.1-2 and 11.4.2-2: the Network Assistance Session is created first; the recommendation is returned and signalled
+    // TS 26.510 clause 5.4.4: the operation of clause 5.3.4.2 creates the Network Assistance Session and the bit rate recommendation of the response goes back to the Media Access Function
     @Test
-    fun case_5a6e50baf97b_d22b036f9821_aBitRateRecommendationCreatesTheSessionAndReturnsTheRates() {
+    fun case_5a6e50baf97b_d22b036f9821_0266ddd89f15_aBitRateRecommendationCreatesTheSessionAndReturnsTheRates() {
         af.answer("POST", base, MediaAfDouble.Response(201, naJson()))
         answerRecommendation()
         val s = service()

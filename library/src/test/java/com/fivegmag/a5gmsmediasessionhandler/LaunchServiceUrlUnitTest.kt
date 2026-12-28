@@ -6,6 +6,7 @@ import android.os.Message
 import android.os.Messenger
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerBundleKeys
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerMessageTypes
+import com.fivegmag.a5gmsmediasessionhandler.controller.ClientKey
 import com.fivegmag.a5gmsmediasessionhandler.models.ClientSessionData
 import com.fivegmag.a5gmsmediasessionhandler.service.IncomingMessageHandler
 import com.fivegmag.a5gmsmediasessionhandler.service.OutgoingMessageHandler
@@ -54,6 +55,11 @@ class LaunchServiceUrlUnitTest {
         handler.IncomingHandler().handleMessage(msg)
     }
 
+    // the application has registered: the answer is then the one for the URL and not the one for a client that is not served
+    private fun registered() {
+        sessions[ClientKey.of(edgeMessage(SessionHandlerMessageTypes.STATUS_MESSAGE, replyTo))] = ClientSessionData(replyTo)
+    }
+
     private fun assertAnswered(status: Int) {
         verify(exactly = 1) { outgoing.sendMessage(SessionHandlerMessageTypes.LAUNCH_SERVICE_URL_REPLY, any(), replyTo) }
         verify(exactly = 1) { anyConstructed<Bundle>().putInt(SessionHandlerBundleKeys.HTTP_RESPONSE_CODE, status) }
@@ -61,15 +67,19 @@ class LaunchServiceUrlUnitTest {
         assertEquals(0, af.requests.size)
     }
 
+    // TS 26.510 clause 6.3, first item of the handling: a URI that is not a 3GPP Service URL gets an error response for the invoking application (400); nothing is asked of the Media AF
     @Test
-    fun aUriThatIsNotA3gppServiceUrlGetsAnErrorResponse() {
+    fun case_45cc9cb4a77e_aUriThatIsNotA3gppServiceUrlGetsAnErrorResponse() {
+        registered()
         launch("https://example.org/ms/svc-1?af-host-address=${af.baseUrl.substringAfter("//").substringBefore("/")}")
         assertAnswered(400)
     }
 
+    // TS 26.510 clause 6.3, second item of the handling: a service type discriminator that is not supported (not ms) gets an error response (400); nothing is asked of the Media AF
     @Test
-    fun aServiceTypeThatIsNotSupportedGetsAnErrorResponse() {
-        launch("https://launch.3gppservices.org/generic/svc-1")
+    fun case_0aa759156f16_aServiceTypeThatIsNotSupportedGetsAnErrorResponse() {
+        registered()
+        launch("http://launch.3gppservices.org/generic/svc-1?af-host-address=${af.baseUrl.substringAfter("//").substringBefore("/")}")
         assertAnswered(400)
     }
 

@@ -41,15 +41,17 @@ class ServiceUrlIntentUnitTest {
         assertFalse(handler.hasAnonymousSessions())
     }
 
+    // TS 26.510 clause 6.3, first item of the handling: a URI that is not a 3GPP Service URL gets an error response for the invoking application (400); nothing is asked of the Media AF
     @Test
-    fun aUriThatIsNotA3gppServiceUrlGetsAnErrorResponse() {
+    fun case_45cc9cb4a77e_aUriThatIsNotA3gppServiceUrlGetsAnErrorResponse() {
         assertEquals(400, byIntent("https://example.org/ms/svc-1?af-host-address=$afAddress", null))
         assertNothingStarted()
     }
 
+    // TS 26.510 clause 6.3, second item of the handling: a service type discriminator that is not supported (not ms) gets an error response (400); nothing is asked of the Media AF
     @Test
-    fun aServiceTypeThatIsNotSupportedGetsAnErrorResponse() {
-        assertEquals(400, byIntent("https://launch.3gppservices.org/generic/svc-1", null))
+    fun case_0aa759156f16_aServiceTypeThatIsNotSupportedGetsAnErrorResponse() {
+        assertEquals(400, byIntent("http://launch.3gppservices.org/generic/svc-1?af-host-address=$afAddress", null))
         assertNothingStarted()
     }
 
@@ -62,8 +64,9 @@ class ServiceUrlIntentUnitTest {
     }
 
     // an anonymous invoker has no Media Stream Handler for the Media Session Handler to invoke (clause 4.8.3.3 items 1 and 2)
+    // TS 26.512 clause 4.8.3.4: the status for the application that requested the URL is 501 where there is no Media Stream Handler to chain (the specification names no code for it: implementation choice)
     @Test
-    fun anAnonymousInvokerThatAsksForMediaGetsNotImplementedAndNothingStarts() {
+    fun case_40c477d0dfb4_anAnonymousInvokerThatAsksForMediaGetsNotImplementedAndNothingStarts() {
         for (query in listOf("media-entry-point=http%3A%2F%2Fas.example.net%2Fm.mpd", "content-type=application%2Fdash%2Bxml", "profile=urn%3Ap%3Aa", "service-operation-point=sop")) {
             assertEquals(501, byIntent("http://launch.3gppservices.org/ms/svc-1?af-host-address=$afAddress&$query", null))
             assertNothingStarted()

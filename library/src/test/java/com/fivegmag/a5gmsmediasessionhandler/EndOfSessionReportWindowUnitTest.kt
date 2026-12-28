@@ -71,8 +71,9 @@ class EndOfSessionReportWindowUnitTest {
         assertEquals(0, af.requests.size)
     }
 
+    // TS 26.501 clause 5.10.4, step 18: the Media Session Handler may send the final metrics report to the 5GMSd AF; it does while the reporting window is open
     @Test
-    fun case_26f0950f7dc0_theReportOfTheEndOfTheSessionIsSentWhileTheReportingWindowIsOpen() {
+    fun case_26f0950f7dc0_9a1388b70d1c_theReportOfTheEndOfTheSessionIsSentWhileTheReportingWindowIsOpen() {
         endOfSessionReport(durationSeconds = 3600)
         assertEquals(1, af.requests.size)
     }

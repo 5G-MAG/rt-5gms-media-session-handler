@@ -172,14 +172,17 @@ class MbmsSessionStartUnitTest {
         every { anyConstructed<Bundle>().putString(any(), any()) } answers { strings[firstArg()] = secondArg() }
     }
 
+    // TS 26.501 clause 5.10.2, step 12: the Media Session Handler provides the MPD URL to the Media Player directly (TRIGGER_PLAYBACK) and to the application (the notification)
     @Test
-    fun case_797f961b0fba_theMediaPlayerGetsTheManifestOfTheMbmsClient() {
+    fun case_797f961b0fba_0f8fe2b5702c_theMediaPlayerGetsTheManifestOfTheMbmsClient() {
         val requests = ArrayList<PlaybackRequest>()
         val strings = HashMap<String, String?>()
         recordBundles(requests, strings)
         mbms.services = listOf(MbmsStreamingClient.StreamingServiceInfo("svc-1", "class", listOf("application/vnd.apple.mpegurl" to "http://127.0.0.1/m.m3u8")))
         MbmsClients.current = mbms
         assertTrue(begin())
+        // directly to the Media Player: the message of the playback request
+        verify(exactly = 1) { outgoing.sendMessage(SessionHandlerMessageTypes.TRIGGER_PLAYBACK, any(), replyTo) }
         assertEquals(1, requests.size)
         assertEquals(listOf("http://127.0.0.1/m.m3u8"), requests[0].entryPoints.map { it.locator })
         assertEquals("http://127.0.0.1/m.m3u8", strings[com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerBundleKeys.MEDIA_ENTRY_POINT_URL])

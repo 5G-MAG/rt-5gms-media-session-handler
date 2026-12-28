@@ -184,8 +184,9 @@ class ServiceUrlLaunchRowsUnitTest {
     }
 
     // Clause 4.8.3.3 item 2 says "select one of the Media Entry Points listed in the streamingAccess.entryPoints array": none that the filters allow is no session
+    // TS 26.512 clause 4.8.3.4: the status for the application when nothing is found is 404 (the specification asks for an appropriate HTTP status code and names none: implementation choice, the specification is silent)
     @Test
-    fun case_d467948d3ee7_noMediaEntryPointThatPassesTheFiltersIsNotFoundAndNoMediaPlayerIsTriggered() {
+    fun case_d467948d3ee7_40c477d0dfb4_noMediaEntryPointThatPassesTheFiltersIsNotFoundAndNoMediaPlayerIsTriggered() {
         serve(listOf(hls, mpd))
         assertEquals(404, launch(url("content-type=${encoded("video/mp4")}")))
         assertNull(playback())
@@ -394,8 +395,9 @@ class ServiceUrlLaunchRowsUnitTest {
     }
 
     // The Media AF that gives no Service Access Information: the status for the application is the failure of the gateway, and nothing is started
+    // TS 26.512 clause 4.8.3.4: the status is 502 when the retrieval of the Service Access Information fails (implementation choice for the code, the specification is silent)
     @Test
-    fun case_17cc5ce8f11b_aMediaAfThatGivesNoServiceAccessInformationFailsTheLaunchAndNothingIsStarted() {
+    fun case_17cc5ce8f11b_40c477d0dfb4_aMediaAfThatGivesNoServiceAccessInformationFailsTheLaunchAndNothingIsStarted() {
         af.answer("GET", "service-access-information/svc-1", MediaAfDouble.Response(404))
         assertEquals(502, launch(url("media-entry-point=${encoded(mpd.locator)}")))
         assertNull(playback())
@@ -403,8 +405,9 @@ class ServiceUrlLaunchRowsUnitTest {
     }
 
     // Clause 5.4.2.2 of TS 26.510 / clause 4.8.3.4: the application that sent LAUNCH_SERVICE_URL gets the HTTP status as the reply to its own Messenger
+    // TS 26.512 clause 4.8.3.4: 200 when the Service Access Information was retrieved and the Media Stream Handler was chained, 400 for a URL that cannot be served
     @Test
-    fun case_e75354f81dcb_6aff7633efd2_aLaunchServiceUrlMessageIsHandledAndTheStatusIsTheReplyToTheSender() {
+    fun case_e75354f81dcb_6aff7633efd2_40c477d0dfb4_aLaunchServiceUrlMessageIsHandledAndTheStatusIsTheReplyToTheSender() {
         serve(listOf(mpd))
         assertEquals(200, launch(url("media-entry-point=${encoded(mpd.locator)}")))
         verify(exactly = 1) { outgoing.sendMessage(SessionHandlerMessageTypes.LAUNCH_SERVICE_URL_REPLY, any(), replyTo) }

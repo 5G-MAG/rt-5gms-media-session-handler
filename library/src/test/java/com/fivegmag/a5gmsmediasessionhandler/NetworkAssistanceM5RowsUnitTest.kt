@@ -276,8 +276,9 @@ class NetworkAssistanceM5RowsUnitTest {
     )
 
     // Clause 11.4.1.1: the method is invoked for "a media delivery session that is known to the Media Session Handler"
+    // TS 26.510 clause 5.4.4: the Network Assistance Session is created (POST) and the recommendation of the Media AF is what the Media Access Function gets in the reply (M11)
     @Test
-    fun case_4c59edacfc9e_aMediaDeliverySessionThatIsKnownGetsTheRecommendationInTheReplyAndOneThatIsNotIsAFailure() {
+    fun case_4c59edacfc9e_0266ddd89f15_aMediaDeliverySessionThatIsKnownGetsTheRecommendationInTheReplyAndOneThatIsNotIsAFailure() {
         af.answer("POST", base, MediaAfDouble.Response(201, naJson()))
         af.answer("GET", base + "na-77/recommendation", MediaAfDouble.Response(200, """{"downlinkBitRates":$rates,"uplinkBitRates":$rates}"""))
         startedSession()

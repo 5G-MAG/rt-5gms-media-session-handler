@@ -396,8 +396,9 @@ class ReportingRowsUnitTest {
 
     // Table 8.11.3-1 of TS 26.510: reportingInterval "shall be greater than zero. If not specified, a single final report shall be sent after the media delivery
     // session has ended": no timer without it (or with zero), and the report of the end of the session is posted
+    // TS 26.501 clause 5.10.4, step 18: the Media Session Handler may send the final metrics report to the 5GMSd AF; here it does, to the address of the configuration
     @Test
-    fun case_2052c825a19e_99294a77af69_a82d15e6ab87_3b9d7c732265_846c65136974_withoutAReportingIntervalThereIsNoTimerAndOnlyTheFinalReportIsPosted() {
+    fun case_2052c825a19e_99294a77af69_a82d15e6ab87_3b9d7c732265_846c65136974_9a1388b70d1c_withoutAReportingIntervalThereIsNoTimerAndOnlyTheFinalReportIsPosted() {
         af.answer("POST", "provisioning-sessions/ps1/metrics-reporting/none", MediaAfDouble.Response(204))
         af.answer("POST", "provisioning-sessions/ps1/metrics-reporting/zero", MediaAfDouble.Response(204))
         begin(sai(null, metrics("none", interval = null), metrics("zero", interval = 0)))
