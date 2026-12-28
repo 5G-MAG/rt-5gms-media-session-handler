@@ -145,7 +145,7 @@ class ReportingConfigurationRowsUnitTest {
     // (the property of the Client Consumption Reporting Configuration, as in table 8.12.3.1-1: no timer, the report of the start of consumption, and then the report
     // that the Media Stream Handler sends when the session has ended is the one that is posted)
     @Test
-    fun case_23f8a5b5cd9c_151f348aa0d8_bf56ef14b121_174d78a09fa1_5e141ba2986c_628bc2127431_noTimerWithoutAReportingIntervalAndTheFinalReportIsPosted() {
+    fun case_23f8a5b5cd9c_151f348aa0d8_bf56ef14b121_174d78a09fa1_5e141ba2986c_628bc2127431_8d8afb58bfcf_noTimerWithoutAReportingIntervalAndTheFinalReportIsPosted() {
         begin(sai(consumption()))
         status(PlayerStates.READY)
         waitFor { consumptionRequests.size >= 1 }
@@ -180,7 +180,7 @@ class ReportingConfigurationRowsUnitTest {
 
     // Table 9.2.3.1-1: accessReporting "Shall be set false if the accessReporting parameter is omitted from the ConsumptionReportingConfiguration"
     @Test
-    fun case_7fd45d98b4c5_aConfigurationWithoutAccessReportingDoesNotAskForAccessReporting() {
+    fun case_7fd45d98b4c5_2a81662dde94_aConfigurationWithoutAccessReportingDoesNotAskForAccessReporting() {
         val playback = begin(sai(consumption()))
         assertEquals(ConsumptionRequest(false, false), playback.consumptionRequest)
         status(PlayerStates.READY)
@@ -268,13 +268,13 @@ class ReportingConfigurationRowsUnitTest {
     // Table 8.11.3-1: samplePercentage "If not specified, reports shall be sent for all media delivery sessions": the configuration is handed to the player
     // whatever the random number, and a percentage that the random number does not reach is not
     @Test
-    fun case_3fba77353b1f_aMetricsConfigurationWithoutSamplePercentageIsReportedForEverySession() {
+    fun case_3fba77353b1f_760e4ebfb5c0_1606faad5071_aMetricsConfigurationWithoutSamplePercentageIsReportedForEverySession() {
         random = 99.99f
         assertEquals(listOf("m1"), begin(sai(null, metrics("m1"))).qoeMetricsRequests.map { it.metricsReportingConfigurationId })
     }
 
     @Test
-    fun case_3fba77353b1f_aPercentageThatTheRandomNumberDoesNotReachLeavesTheMetricsConfigurationOut() {
+    fun case_3fba77353b1f_03a4e38d545f_aPercentageThatTheRandomNumberDoesNotReachLeavesTheMetricsConfigurationOut() {
         random = 99.99f
         assertEquals(emptyList<String>(), begin(sai(null, metrics("m1", percentage = 50))).qoeMetricsRequests.map { it.metricsReportingConfigurationId })
     }
@@ -282,7 +282,7 @@ class ReportingConfigurationRowsUnitTest {
     // Tables 8.11.3-1 and 9.2.3.1-1: urlFilters is a list of Media Entry Point URL patterns (regular expressions) for which QoE metrics are reported; the
     // Media Entry Point of the session is /content/clip.mpd
     @Test
-    fun case_1b67a239196a_61cc929a97af_97ae12dc1a2a_aConfigurationWithUrlFiltersIsReportedOnlyWhenTheMediaEntryPointMatchesOneOfThem() {
+    fun case_1b67a239196a_61cc929a97af_97ae12dc1a2a_0f61cd0eb7bc_aConfigurationWithUrlFiltersIsReportedOnlyWhenTheMediaEntryPointMatchesOneOfThem() {
         val playback = begin(
             sai(
                 null,
@@ -298,7 +298,7 @@ class ReportingConfigurationRowsUnitTest {
     // Tables 8.11.3-1 and 9.2.3.1-1: "If not specified, reporting shall be done for all media delivery sessions": a configuration without urlFilters is reported
     // for the Media Entry Point of any session, and so is one that has an empty list of filters
     @Test
-    fun case_1b67a239196a_35f61727901c_aConfigurationWithoutUrlFiltersIsReportedForEveryMediaEntryPoint() {
+    fun case_1b67a239196a_35f61727901c_c784d5f1eacc_aConfigurationWithoutUrlFiltersIsReportedForEveryMediaEntryPoint() {
         val playback = begin(sai(null, metrics("all"), metrics("empty", urlFilters = emptyList())))
         assertEquals(listOf("all", "empty"), playback.qoeMetricsRequests.map { it.metricsReportingConfigurationId })
     }

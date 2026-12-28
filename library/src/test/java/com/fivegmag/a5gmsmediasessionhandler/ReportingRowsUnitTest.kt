@@ -159,7 +159,7 @@ class ReportingRowsUnitTest {
     // reportingInterval property"; the Media Session Handler "shall periodically determine the consumption reporting parameters [...] by invoking an appropriate
     // API method on the Media Access Function at reference point M11" (GET_CONSUMPTION_REPORT carries the access and location parameters of the configuration)
     @Test
-    fun case_a22f09ec1bba_82d447f07bec_1a3162b114e9_aReportIsAskedForAtTheStartAndAtEveryReportingIntervalWithTheParametersOfTheConfiguration() {
+    fun case_a22f09ec1bba_82d447f07bec_1a3162b114e9_62bee5682d95_644c4c051489_aReportIsAskedForAtTheStartAndAtEveryReportingIntervalWithTheParametersOfTheConfiguration() {
         val playback = begin(sai(consumption(interval = 1, access = false), location = true))
         assertEquals(ConsumptionRequest(false, true), playback.consumptionRequest)
         status(PlayerStates.READY)
@@ -173,7 +173,7 @@ class ReportingRowsUnitTest {
 
     // Clause 5.3.6.1: "When the media delivery session comes to an end, the consumption reporting entity shall disable its consumption reporting interval timer."
     @Test
-    fun case_ba6469f9d492_whenTheMediaDeliverySessionEndsTheIntervalTimerIsDisabled() {
+    fun case_ba6469f9d492_89862d97479e_whenTheMediaDeliverySessionEndsTheIntervalTimerIsDisabled() {
         begin(sai(consumption(interval = 1)))
         status(PlayerStates.READY)
         waitFor { consumptionRequests() >= 1 }
@@ -244,7 +244,7 @@ class ReportingRowsUnitTest {
     // which is uniformly distributed in the range of 0 to 100, and [...] shall activate the consumption reporting procedure when the generated random number is
     // of a lower value than the samplePercentage value."
     @Test
-    fun case_a5e7ab90bc46_c935e3d96085_483c4ace3489_theProcedureIsActivatedAt100PercentAndOtherwiseWhenTheRandomNumberIsLowerThanThePercentage() {
+    fun case_a5e7ab90bc46_c935e3d96085_483c4ace3489_27d3f369e2fe_74f8f05b3032_theProcedureIsActivatedAt100PercentAndOtherwiseWhenTheRandomNumberIsLowerThanThePercentage() {
         mockkConstructor(Utils::class)
         try {
             // the stub is given to the instances that are constructed after it
@@ -280,7 +280,7 @@ class ReportingRowsUnitTest {
     // Clause 4.9.2 of TS 26.512 and clause 5.3.5.1 of TS 26.510: the Media Session Handler uses the configurations of the Service Access Information for the session
     // and has the job configured with the set of metrics of the configuration, sampled and reported as the configuration says
     @Test
-    fun case_b581246c8cb9_86be629665c2_1d11d6c97e71_4228cc69facc_theConfigurationsOfTheServiceAccessInformationAreHandedToThePlayerWithTheirMetrics() {
+    fun case_b581246c8cb9_86be629665c2_1d11d6c97e71_4228cc69facc_9ac12228a88f_c7a4e3ebcc13_theConfigurationsOfTheServiceAccessInformationAreHandedToThePlayerWithTheirMetrics() {
         val playback = begin(sai(null, metrics("m1", interval = 10, offset = 5, duration = 60), metrics("m2", interval = null)))
         assertEquals(listOf("m1", "m2"), playback.qoeMetricsRequests.map { it.metricsReportingConfigurationId })
         val request: QoeMetricsRequest = playback.qoeMetricsRequests[0]
@@ -397,7 +397,7 @@ class ReportingRowsUnitTest {
     // Table 8.11.3-1 of TS 26.510: reportingInterval "shall be greater than zero. If not specified, a single final report shall be sent after the media delivery
     // session has ended": no timer without it (or with zero), and the report of the end of the session is posted
     @Test
-    fun case_2052c825a19e_99294a77af69_a82d15e6ab87_withoutAReportingIntervalThereIsNoTimerAndOnlyTheFinalReportIsPosted() {
+    fun case_2052c825a19e_99294a77af69_a82d15e6ab87_3b9d7c732265_846c65136974_withoutAReportingIntervalThereIsNoTimerAndOnlyTheFinalReportIsPosted() {
         af.answer("POST", "provisioning-sessions/ps1/metrics-reporting/none", MediaAfDouble.Response(204))
         af.answer("POST", "provisioning-sessions/ps1/metrics-reporting/zero", MediaAfDouble.Response(204))
         begin(sai(null, metrics("none", interval = null), metrics("zero", interval = 0)))

@@ -80,4 +80,21 @@ class ReportServerChoiceUnitTest {
         waitForAll()
         bothWereUsed()
     }
+
+    // Table 8.7.3.1-1: the server address "shall be an opaque URL, following the 5GMS URL format": whatever its path is (here an identifier that means nothing to the
+    // Media Session Handler, once with and once without a trailing slash) it is the base of the request, to which the resource path of the operation is appended
+    @Test
+    fun case_d4308a33cb2e_anOpaqueServerAddressIsTheBaseOfTheReportWhateverItsPathAndWithoutATrailingSlash() {
+        val addresses = sessions[1]!!.serviceAccessInformationSessionData.serviceAccessInformation!!.clientConsumptionReportingConfiguration!!.serverAddresses
+        addresses.clear()
+        addresses.add(first.apiRoot + "/opaque-7f3a9c")
+        addresses.add(second.apiRoot + "/opaque-91bd/")
+        first.answerPath("POST", "/opaque-7f3a9c/provisioning-sessions/ps1/consumption-reporting/", MediaAfDouble.Response(204))
+        second.answerPath("POST", "/opaque-91bd/provisioning-sessions/ps1/consumption-reporting/", MediaAfDouble.Response(204))
+        repeat(reports) { consumption.postConsumptionReport(1, """{"sessionId":"s"}""") }
+        waitForAll()
+        bothWereUsed()
+        assertTrue(first.requests.all { it.path == "/opaque-7f3a9c/provisioning-sessions/ps1/consumption-reporting/" })
+        assertTrue(second.requests.all { it.path == "/opaque-91bd/provisioning-sessions/ps1/consumption-reporting/" })
+    }
 }

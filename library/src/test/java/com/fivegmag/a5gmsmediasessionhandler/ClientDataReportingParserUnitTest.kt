@@ -279,7 +279,7 @@ class ClientDataReportingParserUnitTest {
     // the manifests of the phone run put serviceLocations and adaptationSets on CMCDParameters: they are attributes of ClientDataReporting (tables K.16, K.17, schema
     // of the ISO text), so there they restrict nothing and the entry applies to every request
     @Test
-    fun theFiltersOfTableK7AreReadOnClientDataReportingOnly() {
+    fun case_aa00ce40fc05_theFiltersOfTableK7AreReadOnClientDataReportingOnly() {
         val misplaced = entry(
             mpd(cdr("""<CMCDParameters keys="br" serviceLocations="no-such-label" adaptationSets="0"/>"""), period = """<Period id="0"><AdaptationSet id="0"/><AdaptationSet id="1"/></Period>""")
         )
