@@ -96,7 +96,7 @@ class DynamicPolicyRequestsUnitTest {
     // invoker populates two ApplicationFlowBinding objects, one with downlinkExpeditedTransferIndication true and the other false, with the same
     // flow description; with the indication true the downlink and uplink bit rates are identical
     @Test
-    fun case6cc11479b559_aBindingWithExpeditedTransferIndicationMarkingGetsTwoApplicationFlowBindingsForAFlow() {
+    fun case_6cc11479b559_2090de91f218_aBindingWithExpeditedTransferIndicationMarkingGetsTwoApplicationFlowBindingsForAFlow() {
         val expedited = PolicyTemplateBinding("sop-exp", "pt-exp", downlinkExpeditedTransferIndicationMarkingRequired = true)
         val flows = DynamicPolicyRequests.flowDescriptions("10.0.0.2", listOf("192.0.2.1"))
         val policy = DynamicPolicyRequests.dynamicPolicy("s1", expedited, flows, "video", DynamicPolicyRequests.qosSpecification("6 Mbps", "1 Mbps"), null, null)

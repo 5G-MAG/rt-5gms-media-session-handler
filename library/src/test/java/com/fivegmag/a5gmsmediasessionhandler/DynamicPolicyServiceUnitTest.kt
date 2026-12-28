@@ -469,7 +469,7 @@ class DynamicPolicyServiceUnitTest {
 
     // Clauses 5.3.3.2 and 5.3.3.5: the sub-topic of the instance is subscribed to when it is created and left when it is destroyed
     @Test
-    fun case_01a937744174_theSubTopicOfTheInstanceIsSubscribedAndLeft() {
+    fun case_01a937744174_5322e0dd4591_ed452fb04a39_theSubTopicOfTheInstanceIsSubscribedAndLeft() {
         val topics = ArrayList<String>()
         af.answer("DELETE", base + "d1", MediaAfDouble.Response(204))
         val s = activated(topics)
@@ -575,7 +575,7 @@ class DynamicPolicyServiceUnitTest {
 
     // TS 26.512 V19.3.0 clause 4.7.3: l4SRequired only if the Media Player declares CAPABILITY_L4S (table 13.2.4-2) and the point prefers L4S
     @Test
-    fun case_37c935fe991c_a34808515134_l4sRequiredIsSetForAPreferringPointAndAPlayerThatDeclaresTheCapability() {
+    fun case_37c935fe991c_a34808515134_2619440daaa8_8d2a82618799_l4sRequiredIsSetForAPreferringPointAndAPlayerThatDeclaresTheCapability() {
         capabilities = setOf(MediaPlayerCapabilities.CAPABILITY_L4S, MediaPlayerCapabilities.CAPABILITY_QOS)
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos")))
         service().activate("sop-qos", null, null, "6 Mbps", "1 Mbps")
@@ -656,7 +656,7 @@ class DynamicPolicyServiceUnitTest {
 
     // TS 26.512 V19.3.0 clause 4.7.3: qoSMonitoringRequired only if the Media Player is capable of consuming QoS monitoring results (CAPABILITY_QOS)
     @Test
-    fun case_51ee35322742_37c935fe991c_qosMonitoringRequiredIsSetOnlyForAPlayerThatDeclaresCapabilityQos() {
+    fun case_51ee35322742_37c935fe991c_4a080b42e37a_1e1170147e32_ed452fb04a39_qosMonitoringRequiredIsSetOnlyForAPlayerThatDeclaresCapabilityQos() {
         capabilities = setOf(MediaPlayerCapabilities.CAPABILITY_QOS)
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos")))
         service().activate("sop-qos", null, null, "6 Mbps", "1 Mbps")

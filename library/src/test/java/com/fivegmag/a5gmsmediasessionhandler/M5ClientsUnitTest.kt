@@ -70,7 +70,7 @@ class M5ClientsUnitTest {
 
     // Clause 5.3.3.3
     @Test
-    fun case_0120596e6700_121b9c14deb7_retrievesADynamicPolicy() {
+    fun case_0120596e6700_121b9c14deb7_e1e9f82cdd2a_retrievesADynamicPolicy() {
         af.answer("GET", "$base/dynamic-policies/d1", MediaAfDouble.Response(200, policyJson))
         val result = dp.retrieve("ps1", "d1")
         assertTrue(result.isSuccess)

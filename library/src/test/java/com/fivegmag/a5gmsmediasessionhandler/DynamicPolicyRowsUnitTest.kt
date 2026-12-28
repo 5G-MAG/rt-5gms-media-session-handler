@@ -251,7 +251,7 @@ class DynamicPolicyRowsUnitTest {
     // members of the Dynamic Policy Instance that the invoker supplies (the media delivery session, the Policy Template, the application flow bindings with
     // their component reference, the QoS and the window) and none that the Media AF owns
     @Test
-    fun case_0976f0f2036e_776f8ab8d581_a7adcab26e7d_a62d3754e254_1300c475ed98_theRequestHoldsTheTemplateTheFlowsAndTheQosAndLeavesOutWhatTheMediaAfOwns() {
+    fun case_0976f0f2036e_776f8ab8d581_a7adcab26e7d_a62d3754e254_1300c475ed98_9c39b45818c0_a6401910f47e_theRequestHoldsTheTemplateTheFlowsAndTheQosAndLeavesOutWhatTheMediaAfOwns() {
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos", l4s = true, qosMonitoring = true)))
         val s = service(saiOf(qosBinding))
         assertNotNull(s.activate("sop-qos", null, "video", "6 Mbps", "1 Mbps"))
@@ -282,7 +282,7 @@ class DynamicPolicyRowsUnitTest {
     // Clause 9.3.2 and clauses 5.3.3.2, 5.3.3.4, 5.3.3.5: one of the serverAddresses of the dynamic policy invocation configuration (here the first),
     // under the Provisioning Session of the Service Access Information; a Dynamic Policy Instance is created, replaced and destroyed there
     @Test
-    fun case_558573d2d204_ce08e291f6c5_82de56808fa6_5e9f8443c013_367089d6666a_thePolicyTemplateIsInstantiatedReplacedAndDestroyedAtTheFirstServerAddress() {
+    fun case_558573d2d204_ce08e291f6c5_82de56808fa6_5e9f8443c013_367089d6666a_61183d71bfca_e990a2b60414_fff564ecd382_a532df07b1e5_e0b65bddaf7e_thePolicyTemplateIsInstantiatedReplacedAndDestroyedAtTheFirstServerAddress() {
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-plain"), headers = mapOf("ETag" to "\"v1\"")))
         af.answer("PUT", base + "d1", MediaAfDouble.Response(200, policyJson("pt-other"), headers = mapOf("ETag" to "\"v2\"")))
         af.answer("DELETE", base + "d1", MediaAfDouble.Response(204))
