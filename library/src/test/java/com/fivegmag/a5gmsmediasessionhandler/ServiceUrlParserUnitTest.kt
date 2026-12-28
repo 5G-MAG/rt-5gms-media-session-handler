@@ -16,7 +16,7 @@ class ServiceUrlParserUnitTest {
 
     // TS 26.510 V19.2.0 clause 6.2: prefix (scheme, authority, service, service_id, further path segments) and suffix (query, fragment)
     @Test
-    fun theUrlIsDecomposedIntoPrefixAndSuffix() {
+    fun case_fc2af1738223_theUrlIsDecomposedIntoPrefixAndSuffix() {
         val url = ServiceUrlParser.parse("$base/extra/more?content-id=abc&flag&delivery-protocol=HTTP_2#t=10")
         assertTrue(url.accepted)
         assertEquals("https", url.scheme)
@@ -61,7 +61,7 @@ class ServiceUrlParserUnitTest {
 
     // clause 6.2: the prefix part shall not contain "&" unless appropriately escaped
     @Test
-    fun anAmpersandInThePrefixIsOnlyAllowedEscaped() {
+    fun case_720b6e0766e9_anAmpersandInThePrefixIsOnlyAllowedEscaped() {
         assertEquals("a%26b", ServiceUrlParser.parse("https://launch.3gppservices.org/ms/a%26b").serviceId)
         assertEquals(ServiceUrlReason.NOT_A_3GPP_SERVICE_URL, reason("https://launch.3gppservices.org/ms/a&b"))
         assertEquals(ServiceUrlReason.NOT_A_3GPP_SERVICE_URL, reason("https://launch.3gppservices.org/m&s/svc-1"))
@@ -91,7 +91,7 @@ class ServiceUrlParserUnitTest {
 
     // TS 26.512 V19.3.0 table 12.4-1: service_id has cardinality 1 for ms (the ABNF of TS 26.510 listing 6.2-1 makes it optional)
     @Test
-    fun theServiceIdentifierOfMsIsRequired() {
+    fun case_39023f2ff7e8_theServiceIdentifierOfMsIsRequired() {
         assertEquals(ServiceUrlReason.INVALID_PARAMETERS, reason("https://launch.3gppservices.org/ms"))
         assertEquals(ServiceUrlReason.INVALID_PARAMETERS, reason("https://launch.3gppservices.org/ms/"))
         assertEquals(ServiceUrlReason.INVALID_PARAMETERS, reason("https://launch.3gppservices.org/ms/?af-host-address=af.example.net"))
@@ -99,7 +99,7 @@ class ServiceUrlParserUnitTest {
 
     // clause 4.8.3.2 step 1: the af-host-address values are the candidates, a missing port is 80 (HTTP) or 443 (HTTPS)
     @Test
-    fun afHostAddressSelectsTheM5Endpoint() {
+    fun case_01acdc808475_63b2bbc707f0_476037ac7526_afHostAddressSelectsTheM5Endpoint() {
         val url = ServiceUrlParser.parse("$base?af-host-address=a1.example.net:8443&af-host-address=a2.example.net")
         assertEquals(listOf(AfEndpoint("a1.example.net", 8443), AfEndpoint("a2.example.net", 443)), url.afCandidates)
         assertEquals(
@@ -113,7 +113,7 @@ class ServiceUrlParserUnitTest {
 
     // clause 4.8.3.2 step 2: without af-host-address the default host ms.af.3gppservices.org with port 80 (HTTP) or 443 (HTTPS)
     @Test
-    fun withoutAfHostAddressTheDefaultEndpointIsUsed() {
+    fun case_b9f65ededac5_withoutAfHostAddressTheDefaultEndpointIsUsed() {
         assertEquals(listOf(AfEndpoint("ms.af.3gppservices.org", 443)), ServiceUrlParser.parse(base).afCandidates)
         assertEquals(listOf(AfEndpoint("ms.af.3gppservices.org", 80)), ServiceUrlParser.parse("http://launch.3gppservices.org/ms/svc-1").afCandidates)
     }
@@ -128,7 +128,7 @@ class ServiceUrlParserUnitTest {
 
     // TS 26.510 clause 9.2.2: {apiRoot}/3gpp-maf-session-handling/v1/service-access-information/{externalServiceId}, one path element, no fragment
     @Test
-    fun theServiceAccessInformationRequestEncodesTheServiceIdentifierAsOnePathElement() {
+    fun case_fc2af1738223_theServiceAccessInformationRequestEncodesTheServiceIdentifierAsOnePathElement() {
         val url = ServiceUrlParser.parse("https://launch.3gppservices.org/ms/a%2Fb?af-host-address=af.example.net#frag")
         assertEquals("a%2Fb", url.serviceId)
         assertEquals("https://af.example.net/3gpp-maf-session-handling/v1/service-access-information/a%2Fb", url.serviceAccessInformationUrl)
@@ -162,7 +162,7 @@ class ServiceUrlParserUnitTest {
 
     // clause 4.8.3.3 step 3: estimated-volume requires service-operation-point
     @Test
-    fun estimatedVolumeNeedsAServiceOperationPoint() {
+    fun case_74f5a7d469db_estimatedVolumeNeedsAServiceOperationPoint() {
         val launch = ServiceUrlParser.parse("$base?service-operation-point=HD_Premium&estimated-volume=5000000").launch!!
         assertEquals("HD_Premium", launch.serviceOperationPoint)
         assertEquals("5000000", launch.estimatedVolume)
@@ -187,7 +187,7 @@ class ServiceUrlParserUnitTest {
 
     // table 12.4-1: media-entry-point is a fully qualified URL
     @Test
-    fun aMediaEntryPointThatIsNotAnAbsoluteUrlIsAnError() {
+    fun case_87e40eb8ac0f_aMediaEntryPointThatIsNotAnAbsoluteUrlIsAnError() {
         assertEquals(ServiceUrlReason.INVALID_PARAMETERS, reason("$base?media-entry-point=%2Frelative%2Fm.mpd"))
         assertEquals(ServiceUrlReason.INVALID_PARAMETERS, reason("$base?media-entry-point=as.example.net%2Fm.mpd"))
         assertEquals(ServiceUrlReason.INVALID_PARAMETERS, reason("$base?media-entry-point="))
@@ -210,7 +210,7 @@ class ServiceUrlParserUnitTest {
 
     // clause 4.8.3.3: URL query parameters not specified in clause 12.4 may be ignored
     @Test
-    fun unknownParametersAreIgnoredButKeptInTheQuery() {
+    fun case_dbf08aa6be2f_unknownParametersAreIgnoredButKeptInTheQuery() {
         val url = ServiceUrlParser.parse("$base?x-vendor-param=1&x-flag")
         assertTrue(url.accepted)
         assertEquals(listOf("x-vendor-param" to "1", "x-flag" to null), url.query)

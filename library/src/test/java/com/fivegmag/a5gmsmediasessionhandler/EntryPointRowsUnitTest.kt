@@ -35,7 +35,7 @@ class EntryPointRowsUnitTest {
 
     // profiles: "Used by the Media Client to select a Media Entry Point"; absent or empty means that no profile is declared
     @Test
-    fun case_aa83401d7401_anEntryPointOfWhichNoDeclaredProfileIsSupportedIsNotOfferedAndOneWithoutProfilesIs() {
+    fun case_aa83401d7401_1c2181dec001_anEntryPointOfWhichNoDeclaredProfileIsSupportedIsNotOfferedAndOneWithoutProfilesIs() {
         controller.supportedProfiles = setOf("urn:profile:b")
         assertEquals(
             listOf("b", "both", "none"),
@@ -53,7 +53,7 @@ class EntryPointRowsUnitTest {
 
     // contentType: "The MIME content type of the Media Entry Point. Used by the Media Client to select a Media Entry Point."
     @Test
-    fun case_f3a6e3cb71de_theEntryPointsAreOfferedByContentTypeDashThenHlsThenTheOthers() {
+    fun case_f3a6e3cb71de_1c2181dec001_17617902237b_theEntryPointsAreOfferedByContentTypeDashThenHlsThenTheOthers() {
         assertEquals(
             listOf("d1", "d2", "h1", "x"),
             offered(entry("x", "video/mp4"), entry("h1", ContentTypes.HLS), entry("d1", ContentTypes.DASH), entry("d2", ContentTypes.DASH))

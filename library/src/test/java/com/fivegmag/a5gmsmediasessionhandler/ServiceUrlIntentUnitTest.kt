@@ -83,7 +83,7 @@ class ServiceUrlIntentUnitTest {
 
     // the manifest declares exactly the handler that clause 4.8.3.1 asks for
     @Test
-    fun theManifestRegistersTheUrlHandlerForTheDomainNameAndTheInitialPathElement() {
+    fun case_d18baab03eaa_79f58947f040_6aff7633efd2_3ece252c04ef_theManifestRegistersTheUrlHandlerForTheDomainNameAndTheInitialPathElement() {
         val manifest = File("src/main/AndroidManifest.xml")
         val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(manifest)
         val activities = document.getElementsByTagName("activity")

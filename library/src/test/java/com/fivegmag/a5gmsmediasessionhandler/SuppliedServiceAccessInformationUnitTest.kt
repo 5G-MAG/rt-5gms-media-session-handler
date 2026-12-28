@@ -89,7 +89,7 @@ class SuppliedServiceAccessInformationUnitTest {
         runBlocking { handler.startMediaDeliverySession(ServiceListEntry("ps1", "service", null), 1, replyTo, null, emptyList(), null, information) }
 
     @Test
-    fun case_e8c4e2ff9a2a_theSessionStartsFromTheServiceAccessInformationThatTheApplicationSupplies() {
+    fun case_e8c4e2ff9a2a_2cefb8c1049d_theSessionStartsFromTheServiceAccessInformationThatTheApplicationSupplies() {
         val streaming = ArrayList<StreamingRequest>()
         recordStreaming(streaming)
         assertTrue(begin(supplied))
@@ -107,7 +107,7 @@ class SuppliedServiceAccessInformationUnitTest {
     }
 
     @Test
-    fun case_e8c4e2ff9a2a_withoutSuppliedInformationTheMediaAfIsAsked() {
+    fun case_e8c4e2ff9a2a_2cefb8c1049d_cbb2bfe9599e_withoutSuppliedInformationTheMediaAfIsAsked() {
         val streaming = ArrayList<StreamingRequest>()
         recordStreaming(streaming)
         assertTrue(begin(null))

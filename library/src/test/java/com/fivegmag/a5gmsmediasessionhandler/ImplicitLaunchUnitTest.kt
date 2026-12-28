@@ -55,7 +55,7 @@ class ImplicitLaunchUnitTest {
 
     // table 12.4-1: estimated-volume has no unit; a whole number of at least 1 is read as bytes
     @Test
-    fun theEstimatedVolumeIsAWholeNumberOfBytes() {
+    fun case_792ce7a566de_theEstimatedVolumeIsAWholeNumberOfBytes() {
         assertEquals(5000000L, launch("?service-operation-point=BDT&estimated-volume=5000000").estimatedVolume)
         assertNull(launch("?service-operation-point=BDT").estimatedVolume)
         for (volume in listOf("0", "-1", "5MB", "1.5", "99999999999999999999")) {
@@ -67,7 +67,7 @@ class ImplicitLaunchUnitTest {
 
     // clause 4.8.3.3 item 1 and clause 12.4 (last paragraph): the Media Stream Handler is instantiated if the URL asks for it
     @Test
-    fun theMediaStreamHandlerIsInstantiatedOnlyIfTheUrlAsksForIt() {
+    fun case_1f200ce6863d_theMediaStreamHandlerIsInstantiatedOnlyIfTheUrlAsksForIt() {
         assertFalse(launch().launchesMedia)
         assertFalse(launch("?af-host-address=af.example.net&content-id=c&delivery-protocol=HTTP_2&multipath-mode").launchesMedia)
         assertTrue(launch("?media-entry-point=http%3A%2F%2Fas.example.net%2Fm.mpd").launchesMedia)
@@ -79,7 +79,7 @@ class ImplicitLaunchUnitTest {
 
     // clause 4.8.3.3 item 2: one of the Media Entry Points of the Service Access Information, filtered by content-type and profile
     @Test
-    fun oneMediaEntryPointIsSelectedThatPassesTheFilters() {
+    fun case_d467948d3ee7_oneMediaEntryPointIsSelectedThatPassesTheFilters() {
         assertEquals(listOf(mpd), launch("?service-operation-point=HD").select(listOf(mpd, mp4)))
         assertEquals(listOf(mp4), launch("?content-type=video%2Fmp4").select(listOf(mpd, mp4)))
         assertEquals(listOf(mp4), launch("?content-type=video%2Fmp4&content-type=audio%2Fmp4").select(listOf(mpd, mp4)))
@@ -139,7 +139,7 @@ class ImplicitLaunchUnitTest {
 
     // clause 4.9.1A, table 12.4-1: delivery-protocol in decreasing order of preference, multipath-mode as a preference
     @Test
-    fun theContentDeliveryPreferencesPopulateTheDesiredConfiguration() {
+    fun case_3e46f03896ed_1d5a506b1a79_theContentDeliveryPreferencesPopulateTheDesiredConfiguration() {
         val launch = launch("?delivery-protocol=HTTP_3&delivery-protocol=HTTP_2&delivery-protocol=HTTP_1_1&multipath-mode=true")
         assertEquals(listOf(DeliveryProtocols.HTTP_3, DeliveryProtocols.HTTP_2, DeliveryProtocols.HTTP_1_1), launch.deliveryProtocols)
         assertEquals(MultipathModes.PREFERRED, launch.multipathMode)
