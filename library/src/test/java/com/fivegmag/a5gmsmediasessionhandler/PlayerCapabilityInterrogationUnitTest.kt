@@ -6,9 +6,9 @@ import org.junit.Test
 import kotlin.concurrent.thread
 
 class PlayerCapabilityInterrogationUnitTest {
-    // TS 26.512 V19.3.0 clause 4.7.3: the capabilities that the Media Player reports are the capabilities
+    // TS 26.512 clause 4.7.3: the capabilities that the Media Player reports are the capabilities
     @Test
-    fun theReplyOfThePlayerIsTheResult() {
+    fun case_4dd725b75a64_theReplyOfThePlayerIsTheResult() {
         val interrogation = PlayerCapabilityInterrogation(2000)
         val asked = ArrayList<String>()
         val capabilities = interrogation.interrogate("c/s1") {

@@ -37,7 +37,7 @@ class QoeLocationReportingUnitTest {
     }
 
     @Test
-    fun case_1d53ffba0d42_theQoeMetricsRequestsOfThePlaybackRequestSayThatTheLocationIsReported() {
+    fun case_1d53ffba0d42_ba951f4fcc1c_theQoeMetricsRequestsOfThePlaybackRequestSayThatTheLocationIsReported() {
         assertEquals(listOf(true), qoe.getQoeMetricsRequests(1, sai(true), null).map { it.locationReporting })
     }
 
@@ -48,7 +48,7 @@ class QoeLocationReportingUnitTest {
     }
 
     @Test
-    fun case_1d53ffba0d42_theRequestForAReportSaysWhetherTheLocationIsReported() {
+    fun case_1d53ffba0d42_ba951f4fcc1c_theRequestForAReportSaysWhetherTheLocationIsReported() {
         val configuration = sai(true).clientMetricsReportingConfigurations!![0]
         assertEquals(true, qoe.metricsRequestOf(configuration, sai(true)).locationReporting)
         assertEquals(false, qoe.metricsRequestOf(configuration, sai(false)).locationReporting)

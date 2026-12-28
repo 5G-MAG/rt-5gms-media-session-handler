@@ -28,7 +28,7 @@ import retrofit2.converter.gson.GsonConverterFactory
 import java.time.OffsetDateTime
 
 /**
- * TS 26.510 V19.2.0 tables 9.3.3.1-1 and 9.4.3.1-1: location (TypedLocation) of the UE when the Dynamic Policy or the Network Assistance
+ * TS 26.510 tables 9.3.3.1-1 and 9.4.3.1-1: location (TypedLocation) of the UE when the Dynamic Policy or the Network Assistance
  * Session was created or last updated, present when locationReporting of the Service Access Information is true (table 9.2.3.1-1)
  */
 class UeLocationInRequestsUnitTest {
@@ -65,24 +65,24 @@ class UeLocationInRequestsUnitTest {
     }
 
     @Test
-    fun theDynamicPolicyCarriesTheLocationWhenLocationReportingIsTrue() {
+    fun case_ba951f4fcc1c_theDynamicPolicyCarriesTheLocationWhenLocationReportingIsTrue() {
         val location = dynamicPolicyRequest(true, cell)["location"].asJsonObject
         assertEquals("NCGI", location["locationIdentifierType"].asString)
         assertEquals("001016733824", location["location"].asString)
     }
 
     @Test
-    fun theDynamicPolicyCarriesNoLocationWhenLocationReportingIsFalse() {
+    fun case_ba951f4fcc1c_theDynamicPolicyCarriesNoLocationWhenLocationReportingIsFalse() {
         assertFalse(dynamicPolicyRequest(false, cell).has("location"))
     }
 
     @Test
-    fun theNetworkAssistanceSessionCarriesTheLocationWhenLocationReportingIsTrue() {
+    fun case_ba951f4fcc1c_theNetworkAssistanceSessionCarriesTheLocationWhenLocationReportingIsTrue() {
         assertEquals("001016733824", networkAssistanceRequest(true, cell)["location"].asJsonObject["location"].asString)
     }
 
     @Test
-    fun theNetworkAssistanceSessionCarriesNoLocationWhenLocationReportingIsFalse() {
+    fun case_ba951f4fcc1c_theNetworkAssistanceSessionCarriesNoLocationWhenLocationReportingIsFalse() {
         assertFalse(networkAssistanceRequest(false, cell).has("location"))
     }
 

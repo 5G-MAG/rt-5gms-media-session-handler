@@ -35,7 +35,7 @@ import java.util.Properties
 /**
  * The Service Access Information that the 5GMSu-Aware Application has acquired from the 5GMSu Application Provider (the application metadata, via private
  * means at reference point M8) "may be supplied directly to the Media Session Handler at reference point M6u as additional parameters" (clause 5.1 of
- * TS 26.512 V19.3.0; clause 6.1 of TS 26.501 V19.4.0: it "acts as an entry point for the 5GMSu Client to start the uplink streaming session"). Implementation
+ * TS 26.512; clause 6.1 of TS 26.501: it "acts as an entry point for the 5GMSu Client to start the uplink streaming session"). Implementation
  * choice (the specification is silent): the additional parameter is the optional key SERVICE_ACCESS_INFORMATION of CREATE_MEDIA_DELIVERY_SESSION, and
  * the supplied information is used as it is: the Media Session Handler does not acquire it at M5 and does not refresh it. Cases e8c4e2ff9a2a of
  * ProjectTrackers issue 443 and cf9a911a6a4d of issue 186.
@@ -99,7 +99,7 @@ class SuppliedServiceAccessInformationUnitTest {
     }
 
     @Test
-    fun case_cf9a911a6a4d_theMediaAfIsNotAskedForInformationThatTheApplicationSupplied() {
+    fun case_cf9a911a6a4d_c61943a2a216_theMediaAfIsNotAskedForInformationThatTheApplicationSupplied() {
         assertTrue(begin(supplied))
         assertEquals(0, af.requests.size)
         // nothing is refreshed from M5 either

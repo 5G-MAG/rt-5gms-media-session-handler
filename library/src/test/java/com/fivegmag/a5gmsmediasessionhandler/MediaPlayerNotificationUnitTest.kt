@@ -6,9 +6,11 @@ import android.os.Message
 import android.os.Messenger
 import com.fivegmag.a5gmscommonlibrary.helpers.MediaPlayerMessageTypes
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerBundleKeys
+import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerMessageTypes
 import com.fivegmag.a5gmsmediasessionhandler.controller.MediaPlayerNotifications
 import com.fivegmag.a5gmsmediasessionhandler.controller.TransportConnectionInformation
 import com.fivegmag.a5gmsmediasessionhandler.models.ClientSessionData
+import com.fivegmag.a5gmsmediasessionhandler.models.ManifestParameters
 import com.fivegmag.a5gmsmediasessionhandler.service.IncomingMessageHandler
 import com.fivegmag.a5gmsmediasessionhandler.service.OutgoingMessageHandler
 import io.mockk.every
@@ -20,7 +22,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The notifications of the Media Player at reference point M11d (TS 26.512 V19.3.0 clause 13.2.5; clause 4.9.1A: the Media Player informs the Media
+ * The notifications of the Media Player at reference point M11d (TS 26.512 clause 13.2.5; clause 4.9.1A: the Media Player informs the Media
  * Session Handler about changes to the status of the reference point M4d transport connections)
  */
 class MediaPlayerNotificationUnitTest {
@@ -50,7 +52,7 @@ class MediaPlayerNotificationUnitTest {
 
     // Table 13.2.6-3: componentIds, transportProtocol and numberOfActivePaths of the status of the transport connection that changed
     @Test
-    fun case_90dd7e47ac56_aTransportConnectionNotificationIsRead() {
+    fun case_90dd7e47ac56_9c685cb63f36_aTransportConnectionNotificationIsRead() {
         val notification = MediaPlayerNotifications.parse(
             bundle("TRANSPORT_CONNECTION_STATUS_CHANGED", "sid-1", components = listOf("v1", "a1"), protocol = "TRANSPORT_PROTOCOL_TCP", paths = 1)
         )!!
@@ -61,7 +63,7 @@ class MediaPlayerNotificationUnitTest {
     }
 
     @Test
-    fun case_90dd7e47ac56_aNotificationWithAnErrorReasonAndNoTransportConnectionIsRead() {
+    fun case_90dd7e47ac56_9c685cb63f36_aNotificationWithAnErrorReasonAndNoTransportConnectionIsRead() {
         val notification = MediaPlayerNotifications.parse(bundle("DOWNLOAD_ERROR", "sid-1", reason = "ERROR_DOWNLOAD_DEADLINE_MISSED"))!!
         assertEquals("ERROR_DOWNLOAD_DEADLINE_MISSED", notification.errorReason)
         assertNull(notification.transportConnection)
@@ -135,7 +137,7 @@ class MediaPlayerNotificationUnitTest {
 
     // The message of the Media Stream Handler reaches the session of its client
     @Test
-    fun case_90dd7e47ac56_theMessageOfTheMediaStreamHandlerIsKeptForTheSessionOfItsClient() {
+    fun case_90dd7e47ac56_9c685cb63f36_bad5e53fd91c_theMessageOfTheMediaStreamHandlerIsKeptForTheSessionOfItsClient() {
         val sessions = HashMap<Int, ClientSessionData>()
         val handler = IncomingMessageHandler(sessions, mockk<OutgoingMessageHandler>(relaxed = true))
         val msg = mockk<Message>(relaxed = true)
@@ -148,5 +150,28 @@ class MediaPlayerNotificationUnitTest {
         sessions[key] = ClientSessionData(Messenger(null as Handler?), mediaDeliverySessionId = "sid-1")
         handler.IncomingHandler().handleMessage(msg)
         assertEquals(listOf("v1"), sessions[key]!!.mediaPlayerNotifications["TRANSPORT_CONNECTION_STATUS_CHANGED"]!!.transportConnection!!.componentIds)
+    }
+
+    // Step 10 of the call flow of the Media Session Handler for DASH streaming (clause 5.2.3 of TS 26.501): the Media Player notifies the Media Session Handler about the MPD,
+    // and the notification may contain parameters from the MPD, which the Media Session Handler keeps for the session of the client
+    @Test
+    fun case_6b1b82a1ea4b_theNotificationAboutTheMpdKeepsItsParametersForTheSessionOfTheClient() {
+        val sessions = HashMap<Int, ClientSessionData>()
+        val handler = IncomingMessageHandler(sessions, mockk<OutgoingMessageHandler>(relaxed = true))
+        val msg = mockk<Message>(relaxed = true)
+        val data = mockk<Bundle>(relaxed = true)
+        every { msg.data } returns data
+        every { msg.peekData() } returns data
+        every { data.getString(SessionHandlerBundleKeys.CLIENT_INSTANCE_ID) } returns "i1"
+        every { data.getBoolean(SessionHandlerBundleKeys.MPD_DYNAMIC) } returns true
+        every { data.containsKey(SessionHandlerBundleKeys.MPD_DURATION_MS) } returns true
+        every { data.getLong(SessionHandlerBundleKeys.MPD_DURATION_MS) } returns 600000L
+        every { data.containsKey(SessionHandlerBundleKeys.MPD_MIN_BUFFER_TIME_MS) } returns false
+        every { data.getInt(SessionHandlerBundleKeys.MPD_PERIOD_COUNT) } returns 2
+        msg.what = SessionHandlerMessageTypes.MANIFEST_NOTIFICATION
+        val key = com.fivegmag.a5gmsmediasessionhandler.controller.ClientKey.of(msg)
+        sessions[key] = ClientSessionData(Messenger(null as Handler?))
+        handler.IncomingHandler().handleMessage(msg)
+        assertEquals(ManifestParameters(true, 600000L, null, 2), sessions[key]!!.manifestParameters)
     }
 }

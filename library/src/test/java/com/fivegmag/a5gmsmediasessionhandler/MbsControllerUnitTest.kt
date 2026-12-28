@@ -46,13 +46,13 @@ class MbsControllerUnitTest {
     private fun access(identifier: String? = "com.example.service") = StreamingAccess(arrayListOf(), mbsExternalServiceIdentifier = identifier)
 
     @Test
-    fun theMbsClientIsAskedToActivateTheServiceOfTheExternalServiceIdentifier() {
+    fun case_6b278c7fd93f_theMbsClientIsAskedToActivateTheServiceOfTheExternalServiceIdentifier() {
         controller.update(1, access())
         assertEquals(listOf("activate(com.example.service)"), mbs.calls)
     }
 
     @Test
-    fun withoutAnIdentifierTheMbsClientIsNotInvoked() {
+    fun case_6b278c7fd93f_withoutAnIdentifierTheMbsClientIsNotInvoked() {
         controller.update(1, access(null))
         controller.update(1, null)
         controller.update(1, access("  "))

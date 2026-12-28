@@ -281,4 +281,21 @@ class MediaDeliverySessionRowsUnitTest {
         assertTrue(sent.any { it.event == SessionHandlerEvents.Error.ERROR_SESSION_HANDLING })
         assertTrue(sent.none { it.event == SessionHandlerEvents.Notification.SESSION_HANDLING_ACTIVATED })
     }
+
+    // TS 26.512 clause 12.2.1: based on the MPD URL the Media Session Handler may initiate communication with the 5GMSd AF at reference point M5; the identifier that the
+    // Media Session Handler nominates (clause 13.2.3.2: included when the method is invoked by the Media Session Handler, omitted when an application invokes it) goes to the
+    // Media Access Function with the Media Entry Point, and the subset that the application needs at M6 is the identifier and the Media Entry Point URL of the activation
+    @Test
+    fun case_5eda5beac9aa_e3463361f018_e2dcbb89f6ed_aCreationFromAnMpdUrlAsksTheMediaAfAndGivesTheMediaAccessFunctionTheIdentifierAndTheEntryPoint() {
+        serve()
+        val reply = create()
+        assertEquals(listOf("GET $saiPath"), af.requests.filter { it.path.startsWith("/3gpp-maf-session-handling/") }.map { it.method + " " + it.path })
+        val identifier = identifierOf(reply)
+        val request = playback()!!
+        assertEquals(identifier, request.mediaDeliverySessionIdentifier)
+        assertEquals(listOf(mpd.locator), request.entryPoints.map { it.locator })
+        val activated = sent.single { it.event == SessionHandlerEvents.Notification.SESSION_HANDLING_ACTIVATED }
+        assertEquals(identifier, activated.values[Keys.MEDIA_DELIVERY_SESSION_IDENTIFIER])
+        assertEquals(mpd.locator, activated.values[Keys.MEDIA_ENTRY_POINT_URL])
+    }
 }

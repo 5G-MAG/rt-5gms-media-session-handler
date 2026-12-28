@@ -139,7 +139,7 @@ class ReportingRowsUnitTest {
     // Consumption Reporting Configuration. If such a configuration is present, [...] initiate consumption reporting"): the configuration is read at the start of
     // the session and the report of the start of consumption is asked for at once when the Media Stream Handler is ready, once
     @Test
-    fun case_3f178df927b5_cf4a3480eb25_09fdddfede39_f50a7a3402e2_cc792660d1c1_theConfigurationOfTheSessionStartsConsumptionReportingWithAReportAtTheFirstReadyAndNotAgain() {
+    fun case_3f178df927b5_cf4a3480eb25_09fdddfede39_f50a7a3402e2_cc792660d1c1_bad5e53fd91c_theConfigurationOfTheSessionStartsConsumptionReportingWithAReportAtTheFirstReadyAndNotAgain() {
         val playback = begin(sai(consumption(access = true), location = false))
         assertEquals(ConsumptionRequest(true, false), playback.consumptionRequest)
         // before the session is ready, nothing is asked for
@@ -159,7 +159,7 @@ class ReportingRowsUnitTest {
     // reportingInterval property"; the Media Session Handler "shall periodically determine the consumption reporting parameters [...] by invoking an appropriate
     // API method on the Media Access Function at reference point M11" (GET_CONSUMPTION_REPORT carries the access and location parameters of the configuration)
     @Test
-    fun case_a22f09ec1bba_82d447f07bec_1a3162b114e9_62bee5682d95_644c4c051489_aReportIsAskedForAtTheStartAndAtEveryReportingIntervalWithTheParametersOfTheConfiguration() {
+    fun case_a22f09ec1bba_82d447f07bec_1a3162b114e9_62bee5682d95_644c4c051489_ba951f4fcc1c_aReportIsAskedForAtTheStartAndAtEveryReportingIntervalWithTheParametersOfTheConfiguration() {
         val playback = begin(sai(consumption(interval = 1, access = false), location = true))
         assertEquals(ConsumptionRequest(false, true), playback.consumptionRequest)
         status(PlayerStates.READY)
@@ -173,7 +173,7 @@ class ReportingRowsUnitTest {
 
     // Clause 5.3.6.1: "When the media delivery session comes to an end, the consumption reporting entity shall disable its consumption reporting interval timer."
     @Test
-    fun case_ba6469f9d492_89862d97479e_whenTheMediaDeliverySessionEndsTheIntervalTimerIsDisabled() {
+    fun case_ba6469f9d492_89862d97479e_bad5e53fd91c_whenTheMediaDeliverySessionEndsTheIntervalTimerIsDisabled() {
         begin(sai(consumption(interval = 1)))
         status(PlayerStates.READY)
         waitFor { consumptionRequests() >= 1 }
