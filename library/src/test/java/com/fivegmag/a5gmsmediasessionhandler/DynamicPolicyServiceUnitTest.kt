@@ -372,7 +372,7 @@ class DynamicPolicyServiceUnitTest {
 
     // Clause 7.1.4.4: the strong entity tag that the Media AF gave for the instance is supplied as If-Match on update and delete
     @Test
-    fun case_45ae130d3ffa_anUpdateAndTheDeletionCarryTheStrongEntityTagOfTheInstance() {
+    fun case_45ae130d3ffa_d06e45285a76_anUpdateAndTheDeletionCarryTheStrongEntityTagOfTheInstance() {
         af.answer("POST", base, MediaAfDouble.Response(201, policyJson("pt-qos"), headers = mapOf("ETag" to "\"v1\"")))
         af.answer("PUT", base + "d1", MediaAfDouble.Response(200, policyJson("pt-bdt", withWindow = true), headers = mapOf("ETag" to "\"v2\"")))
         af.answer("DELETE", base + "d1", MediaAfDouble.Response(204))

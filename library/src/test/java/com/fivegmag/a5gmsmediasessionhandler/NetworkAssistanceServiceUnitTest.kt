@@ -237,7 +237,7 @@ class NetworkAssistanceServiceUnitTest {
 
     // Clause 7.1.4.4: the strong entity tag of the session is supplied as If-Match on delete
     @Test
-    fun theDeletionCarriesTheStrongEntityTagOfTheSession() {
+    fun case_d06e45285a76_theDeletionCarriesTheStrongEntityTagOfTheSession() {
         af.answer("POST", base, MediaAfDouble.Response(201, naJson(), headers = mapOf("ETag" to "\"v1\"")))
         answerRecommendation()
         af.answer("DELETE", base + "n1", MediaAfDouble.Response(204))

@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.InetSocketAddress
 
-/** TS 26.512 V19.3.0 clause 6.2.3.2.2: the first element of the User-Agent at M5 is 5GMSMediaSessionHandler with the version of the specification */
+/** TS 26.512 clause 6.2.3.2.2: the first element of the User-Agent at M5 is 5GMSMediaSessionHandler with the version of the specification */
 class HeaderInterceptorUnitTest {
     /** The values of the User-Agent headers that a request with the given own User-Agent headers arrives with at a server */
     private fun userAgentsSeenFor(vararg ownUserAgents: String): List<String> {
@@ -34,7 +34,7 @@ class HeaderInterceptorUnitTest {
     }
 
     @Test
-    fun theUserAgentStartsWithTheMediaSessionHandlerTokenOfTheSpecificationVersion() {
+    fun case_ad889ffe77c2_theUserAgentStartsWithTheMediaSessionHandlerTokenOfTheSpecificationVersion() {
         val seen = userAgentsSeenFor()
         assertEquals(1, seen.size)
         assertTrue(seen[0].startsWith("5GMSMediaSessionHandler/19.3.0 "))

@@ -101,7 +101,7 @@ class CapifM5UnitTest {
     // TS 26.501 clause 4.11.2.3: the Media Session Handler is required to present a valid access token that has previously been issued to it by
     // the CAPIF core function; the token that the application gave (the Application Provider is then not the authorization server) is not it
     @Test
-    fun case_0f865de52702_anM5RequestPresentsTheTokenOfTheCapifCoreFunctionAndNotTheOneOfTheApplication() {
+    fun case_0f865de52702_98c94f542300_anM5RequestPresentsTheTokenOfTheCapifCoreFunctionAndNotTheOneOfTheApplication() {
         prepare()
         start(appToken = "app-token")
         assertNotNull(runBlocking { controller.updateServiceAccessInformation(entry, 1) })
@@ -110,7 +110,7 @@ class CapifM5UnitTest {
 
     // TS 33.122 Annex C.5: the access token is communicated to the AEF in the HTTP Authorization header, per RFC 6750
     @Test
-    fun case_0f865de52702_everyM5RequestOfTheClientCarriesTheToken() {
+    fun case_0f865de52702_8082ab7d9cd8_everyM5RequestOfTheClientCarriesTheToken() {
         prepare()
         start(appToken = null)
         val request = Request.Builder().url(af.baseUrl + "provisioning-sessions/ps1/dynamic-policies").header("Authorization", "Bearer something-else").get().build()

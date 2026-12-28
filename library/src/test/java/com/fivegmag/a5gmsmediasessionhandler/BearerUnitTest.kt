@@ -12,7 +12,7 @@ import retrofit2.http.Header
 
 class BearerUnitTest {
     @Test
-    fun anAccessTokenIsPresentedAsABearerToken() {
+    fun case_4911db520241_621d6395ebdb_anAccessTokenIsPresentedAsABearerToken() {
         assertEquals("Bearer abc", bearer("abc"))
     }
 
@@ -22,7 +22,7 @@ class BearerUnitTest {
     }
 
     @Test
-    fun everyRequestToTheMediaAfCarriesTheAuthorizationHeader() {
+    fun case_621d6395ebdb_c627f72f8f48_everyRequestToTheMediaAfCarriesTheAuthorizationHeader() {
         for ((api, name) in listOf(
             IServiceAccessInformationApi::class.java to "fetchServiceAccessInformation",
             IConsumptionReportingApi::class.java to "sendConsumptionReport",

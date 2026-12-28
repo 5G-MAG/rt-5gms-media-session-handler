@@ -352,7 +352,7 @@ class NetworkAssistanceM5RowsUnitTest {
 
     // Clause 5.3.4.6: "The HTTP PUT or PATCH methods shall be used ..., citing the resource identifier of an existing Network Assistance Session"; the new values replace the old ones
     @Test
-    fun case_e4e49aa06996_fa3a55db6823_aChangeOfThePolicyReplacesTheSessionWithAPutThatCitesItsIdentifierAndCarriesTheNewValues() {
+    fun case_e4e49aa06996_fa3a55db6823_d06e45285a76_aChangeOfThePolicyReplacesTheSessionWithAPutThatCitesItsIdentifierAndCarriesTheNewValues() {
         af.answer("POST", base, MediaAfDouble.Response(201, naJson("na-77"), headers = mapOf("ETag" to "\"v1\"")))
         af.answer("PUT", base + "na-77", MediaAfDouble.Response(200, naJson("na-77", "pt2", "video")))
         af.answer("GET", base + "na-77/recommendation", MediaAfDouble.Response(200, """{"downlinkBitRates":$rates,"uplinkBitRates":$rates}"""))

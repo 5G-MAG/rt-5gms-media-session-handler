@@ -91,7 +91,7 @@ class CapifAuthorizationUnitTest {
 
     // TS 26.510 clause 7.4.3: the API invoker obtains an access token from the CCF by Obtain_Authorization (clause 5.6.2.3.2 of TS 29.222)
     @Test
-    fun case_0f865de52702_theAccessTokenIsTheOneThatTheCapifCoreFunctionIssued() {
+    fun case_0f865de52702_a930f09a90bb_98c94f542300_theAccessTokenIsTheOneThatTheCapifCoreFunctionIssued() {
         prepare()
         assertEquals("ccf-token-1", invoker().accessToken(af.apiRoot))
     }
@@ -99,7 +99,7 @@ class CapifAuthorizationUnitTest {
     // TS 29.222 clause 5.2.2.2.2: HTTP GET with the API invoker identifier and query parameters (clause 8.1.2.2.3.1: api-invoker-id mandatory,
     // api-name and api-version optional)
     @Test
-    fun case_0f865de52702_theMafSessionHandlingApiIsDiscoveredAtTheCapifCoreFunction() {
+    fun case_0f865de52702_8082ab7d9cd8_theMafSessionHandlingApiIsDiscoveredAtTheCapifCoreFunction() {
         prepare()
         invoker().accessToken(af.apiRoot)
         val request = ccf.requests.single { it.method == "GET" }
@@ -164,7 +164,7 @@ class CapifAuthorizationUnitTest {
     // TS 29.222 clause 5.6.2.2.2: HTTP PUT with the Security Method Request (the interface details of the service API and a preferred method)
     // and a notification destination (clause 8.5.2.3.3.3); TS 33.122 clause 6.3.1.2 step 2: the list of security methods that the invoker supports
     @Test
-    fun case_0f865de52702_theSecurityMethodRequestOffersOAuthAndTheNotificationDestination() {
+    fun case_0f865de52702_bd7a8ba5607f_theSecurityMethodRequestOffersOAuthAndTheNotificationDestination() {
         prepare()
         invoker().accessToken(af.apiRoot)
         val request = ccf.requests.single { it.method == "PUT" }
@@ -194,7 +194,7 @@ class CapifAuthorizationUnitTest {
     // TS 29.222 clause 6.2.2.2.2: HTTP POST to {apiRoot}/aef-security/v1/check-authentication with the API invoker ID (clause 9.1.4.2.2: the
     // supportedFeatures are mandatory); the AEF answers 200 OK
     @Test
-    fun case_0f865de52702_theAuthenticationIsInitiatedAtTheAefBeforeTheTokenIsRequested() {
+    fun case_0f865de52702_bd7a8ba5607f_theAuthenticationIsInitiatedAtTheAefBeforeTheTokenIsRequested() {
         prepare()
         invoker().accessToken(af.apiRoot)
         val request = af.requests.single()
@@ -222,7 +222,7 @@ class CapifAuthorizationUnitTest {
     // the body (table 8.5.4.2.6-1, NOTE 1: x-www-urlencoded) has grant_type client_credentials, client_id and the onboarding secret as client_secret;
     // the scope has the format 3gpp#aefId:apiName (table 8.5.4.2.6-1, neither CAPIF_Ext1 nor CAPIF_Ext2 supported)
     @Test
-    fun case_0f865de52702_theTokenRequestIsAFormWithTheClientCredentialsGrantTheInvokerIdTheSecretAndTheScope() {
+    fun case_0f865de52702_a930f09a90bb_theTokenRequestIsAFormWithTheClientCredentialsGrantTheInvokerIdTheSecretAndTheScope() {
         prepare()
         invoker().accessToken(af.apiRoot)
         val request = ccf.requests.single { it.path == tokenPath }

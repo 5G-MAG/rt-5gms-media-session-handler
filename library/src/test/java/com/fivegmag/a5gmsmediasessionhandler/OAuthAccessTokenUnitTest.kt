@@ -51,7 +51,7 @@ class OAuthAccessTokenUnitTest {
 
     // RFC 6749 clause 4.4.2: grant_type=client_credentials, client authentication, optional scope
     @Test
-    fun requestsATokenWithTheClientCredentialsGrant() {
+    fun case_514076e8885c_102728607204_d050f2be48f7_4911db520241_requestsATokenWithTheClientCredentialsGrant() {
         af.answer("POST", "token", token("t1"))
         val result = OAuthClientCredentials(af.baseUrl + "token", "client", "secret", "scope-a", OkHttpClient()).requestToken()
         assertEquals("t1", result.value)
@@ -74,7 +74,7 @@ class OAuthAccessTokenUnitTest {
     }
 
     @Test
-    fun theTokenOfTheApplicationStaysTheFirstChoice() {
+    fun case_621d6395ebdb_c627f72f8f48_d050f2be48f7_theTokenOfTheApplicationStaysTheFirstChoice() {
         start("app-token")
         af.answer("GET", saiPath, MediaAfDouble.Response(200, saiJson))
         assertNotNull(runBlocking { controller.updateServiceAccessInformation(entry, 1) })
@@ -82,7 +82,7 @@ class OAuthAccessTokenUnitTest {
     }
 
     @Test
-    fun aTokenIsObtainedBeforeTheFirstRequestWhenTheApplicationGaveNone() {
+    fun case_514076e8885c_102728607204_aTokenIsObtainedBeforeTheFirstRequestWhenTheApplicationGaveNone() {
         start(null)
         af.answer("POST", "token", token("t1"))
         af.answer("GET", saiPath, MediaAfDouble.Response(200, saiJson))
@@ -94,7 +94,7 @@ class OAuthAccessTokenUnitTest {
 
     // RFC 6750 clause 3.1: 401 with error="invalid_token" after expiry: a new token and one retry
     @Test
-    fun anExpiredTokenIsRenewedAndTheRequestRepeatedOnce() {
+    fun case_102728607204_anExpiredTokenIsRenewedAndTheRequestRepeatedOnce() {
         start("old")
         af.answerOnce("GET", saiPath, MediaAfDouble.Response(401, "{}", wwwAuthenticate = "Bearer realm=\"5GMS Media AF\", error=\"invalid_token\""))
         af.answer("GET", saiPath, MediaAfDouble.Response(200, saiJson))
