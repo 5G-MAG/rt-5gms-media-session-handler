@@ -17,7 +17,7 @@ class NotificationChannelCredentialsUnitTest {
 
     // TS 26.510 V19.2.0 clause 10.2.1: client authentication at the broker, such as a token (JWT)
     @Test
-    fun theConfiguredUserNameAndPasswordAreSentToTheBroker() {
+    fun case_8dfe13fe3884_theConfiguredUserNameAndPasswordAreSentToTheBroker() {
         val options = controller("mqttUsername" to "msh", "mqttPassword" to "eyJhbGciOi.payload.sig").connectionOptions()
         assertEquals("msh", options.userName)
         assertEquals("eyJhbGciOi.payload.sig", String(options.password))
@@ -50,7 +50,7 @@ class NotificationChannelCredentialsUnitTest {
 
     // Clause 10.2.1: MQTT is used over TLS; a notification URL without TLS is not connected to
     @Test
-    fun case4aa765098f33_aNotificationUrlWithoutTlsIsNotConnectedTo() {
+    fun case_4aa765098f33_aNotificationUrlWithoutTlsIsNotConnectedTo() {
         val controller = controller()
         controller.connect(1, "mqtt://127.0.0.1:1", "svc")
         assertFalse(controller.hasChannel(1))

@@ -11,7 +11,7 @@ import org.junit.Test
 class NotificationMessageParserUnitTest {
     // TS 26.510 V19.2.0 table 10.2.3-1: type and reason are mandatory
     @Test
-    fun readsAServiceAccessInformationNotification() {
+    fun case_aa47b70b9ce9_readsAServiceAccessInformationNotification() {
         val payload = """{"type":"NOTIFICATION_SERVICE_ACCESS_INFORMATION","reason":"NOTIFICATION_REASON_PROVISIONING_UPDATE","entityTag":"\"abc\"",
             "serviceAccessInformation":{"provisioningSessionId":"ps1","streamingAccess":{"entryPoints":[{"locator":"http://as.example/m.mpd"}]}}}"""
         val message = NotificationMessageParser.parse(payload)
@@ -22,7 +22,7 @@ class NotificationMessageParserUnitTest {
     }
 
     @Test
-    fun refusesWhatIsNotANotification() {
+    fun case_aa47b70b9ce9_refusesWhatIsNotANotification() {
         assertNull(NotificationMessageParser.parse("{not json"))
         assertNull(NotificationMessageParser.parse("""{"reason":"NOTIFICATION_REASON_PROVISIONING_UPDATE"}"""))
         assertNull(NotificationMessageParser.parse("""{"type":"NOTIFICATION_SERVICE_ACCESS_INFORMATION"}"""))
@@ -36,7 +36,7 @@ class NotificationMessageParserUnitTest {
 
     // Clause 10.2.1: MQTT is used over TLS, so only a TLS URL names the notification channel
     @Test
-    fun case4aa765098f33_onlyATlsUrlIsAChannelUrl() {
+    fun case_4aa765098f33_onlyATlsUrlIsAChannelUrl() {
         assertTrue(NotificationMessageParser.isTlsUrl("mqtts://broker.example"))
         assertTrue(NotificationMessageParser.isTlsUrl("mqtts://broker.example:8883"))
         assertTrue(NotificationMessageParser.isTlsUrl("ssl://broker.example:8883"))
