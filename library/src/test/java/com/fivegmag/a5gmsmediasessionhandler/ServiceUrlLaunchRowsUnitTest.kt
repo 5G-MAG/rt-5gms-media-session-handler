@@ -244,7 +244,7 @@ class ServiceUrlLaunchRowsUnitTest {
 
     // Clause 4.8.3.1 and clause 5.4.2.2 of TS 26.510: the launch initiates a new media delivery session, whose identifier the notifications of M11 cite
     @Test
-    fun case_4dc1d07301ab_831dbad53e5d_c8bd6fa3bb78_theLaunchInitiatesAMediaDeliverySessionAndTheMediaPlayerIsToldThatItIsSetUp() {
+    fun case_4dc1d07301ab_831dbad53e5d_c8bd6fa3bb78_344a4b858e09_b8079331564b_theLaunchInitiatesAMediaDeliverySessionAndTheMediaPlayerIsToldThatItIsSetUp() {
         serve(listOf(mpd))
         val before = sessions[clientId]!!.mediaDeliverySessionId
         assertEquals(200, launch(url("media-entry-point=${encoded(mpd.locator)}")))
@@ -434,7 +434,7 @@ class ServiceUrlLaunchRowsUnitTest {
     // Clause 11.2.2.1 of TS 26.510: an entryPoint that is a 3GPP Service URL with a service-operation-point makes the Dynamic Policy Instance for it, with one
     // application flow for each of the domain names of the domainNames input parameter
     @Test
-    fun case_252e7374b828_theDynamicPolicyInstanceHasAFlowForEachDomainNameOfTheCreateMessage() {
+    fun case_252e7374b828_b43409ad7844_theDynamicPolicyInstanceHasAFlowForEachDomainNameOfTheCreateMessage() {
         serve(listOf(mpd), listOf(PolicyTemplateBinding("sop-1", "pt-1")))
         af.answer("POST", "provisioning-sessions/ps1/dynamic-policies/", policyAnswer())
         val data = sessions[clientId]!!.serviceAccessInformationSessionData

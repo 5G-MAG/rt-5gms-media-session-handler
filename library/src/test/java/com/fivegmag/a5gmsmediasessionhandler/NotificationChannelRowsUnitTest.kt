@@ -68,7 +68,7 @@ class NotificationChannelRowsUnitTest {
     // notification messages of the Provisioning Session), and to the sub-topic {externalServiceId}/{resourceId} of a resource that it created; the subscriptions
     // are made when the broker has accepted the connection and again after a reconnection
     @Test
-    fun case_0c00758523ea_b967ae1c3bb9_theRootTopicIsSubscribedWhenTheConnectionIsMadeAndTheSubTopicsOfItsResourcesToo() {
+    fun case_0c00758523ea_b967ae1c3bb9_0dda9c599ffc_theRootTopicIsSubscribedWhenTheConnectionIsMadeAndTheSubTopicsOfItsResourcesToo() {
         controller.connect(7, "mqtts://broker.example:8883", "service-42")
         assertEquals(1, connected.size)
         // nothing is subscribed before the broker has accepted the connection
