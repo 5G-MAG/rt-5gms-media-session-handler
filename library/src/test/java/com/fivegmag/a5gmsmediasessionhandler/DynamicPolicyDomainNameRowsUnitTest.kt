@@ -23,7 +23,7 @@ import java.time.OffsetDateTime
 
 /**
  * The application flows of a Dynamic Policy Instance that are described by domain name (the Media AS domain names of the media delivery session, clause
- * 5.3.3.2 of TS 26.510 V19.2.0): one flow for each domain name, and a Media Client does not cite the same domain name in two Dynamic Policy Instances at the same
+ * 5.3.3.2 of TS 26.510): one flow for each domain name, and a Media Client does not cite the same domain name in two Dynamic Policy Instances at the same
  * time (domain names compare without regard to case, RFC 4343).
  */
 class DynamicPolicyDomainNameRowsUnitTest {

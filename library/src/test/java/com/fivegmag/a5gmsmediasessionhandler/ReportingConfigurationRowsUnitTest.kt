@@ -39,7 +39,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * The defaults and the omissions of the Client Consumption Reporting Configuration and of the Client Metrics Reporting Configurations of the Service Access
- * Information (tables 9.2.3.1-1, 8.11.3-1 and 8.12.3.1-1 of TS 26.510 V19.2.0), and the events and the final report of consumption reporting, as the Media
+ * Information (tables 9.2.3.1-1, 8.11.3-1 and 8.12.3.1-1 of TS 26.510), and the events and the final report of consumption reporting, as the Media
  * Session Handler runs them: a media delivery session is started by the real IncomingMessageHandler with the Service Access Information and the manifest
  * of the Media AF double, the messages of the Media Stream Handler come in through its message handler, and what goes to the Media AF is read from the
  * double. The random number of the draw of samplePercentage is the one that the test names.

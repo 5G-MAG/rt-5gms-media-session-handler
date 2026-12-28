@@ -48,7 +48,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.CoroutineContext
 
 /**
- * The launch of a 5G Media Streaming session by a 3GPP Service URL (clause 4.8.3 of TS 26.512 V19.3.0, clause 12.4 table 12.4-1) through the real message
+ * The launch of a 5G Media Streaming session by a 3GPP Service URL (clause 4.8.3 of TS 26.512, clause 12.4 table 12.4-1) through the real message
  * handler: the LAUNCH_SERVICE_URL message of M6 is handled, the Media AF double at M5 sees the requests that the Media Session Handler sends, and the
  * Media Player gets what the Media Session Handler hands over. The coroutine that the launch starts runs on the main thread of the application; here the main
  * dispatcher runs its block in the calling thread, which is the only difference to the device.

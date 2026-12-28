@@ -21,7 +21,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * The client side of the resource update notification channel (clause 10.2 of TS 26.510 V19.2.0) with the MQTT client replaced by a recorder: what the Media
+ * The client side of the resource update notification channel (clause 10.2 of TS 26.510) with the MQTT client replaced by a recorder: what the Media
  * Session Handler subscribes to when the broker has accepted its connection, and what it does with the messages that arrive on the topics. A connection to a real
  * broker is not made here.
  */
