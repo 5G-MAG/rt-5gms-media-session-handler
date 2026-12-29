@@ -51,7 +51,7 @@ class EdgeAcRegistrationUnitTest {
     fun case_81b5b6e028a0_aRegistrationIsAnsweredWithItsIdentifierAndTheServicesTheAcIsAuthorizedFor() {
         val answer = success(clients.register(1, request())) as com.fivegmag.a5gmsmediasessionhandler.controller.AcRegistrationResponse
         assertTrue(answer.registrationId.isNotBlank())
-        assertEquals(listOf(EecServices.EAS_DISCOVERY), answer.allowedServices)
+        assertEquals(listOf(EecServices.EAS_DISCOVERY, EecServices.EAS_DYNAMIC_INFORMATION), answer.allowedServices)
         assertNull(answer.expirationTime)
     }
 
@@ -150,7 +150,7 @@ class EdgeAcRegistrationUnitTest {
         replied()
         assertEquals(true, recorder.values[SessionHandlerBundleKeys.SUCCEEDED])
         assertTrue((recorder.values[Keys.REGISTRATION_ID] as String).isNotBlank())
-        assertEquals(arrayListOf(EecServices.EAS_DISCOVERY), recorder.values[Keys.ALLOWED_EEC_SERVICES])
+        assertEquals(arrayListOf(EecServices.EAS_DISCOVERY, EecServices.EAS_DYNAMIC_INFORMATION), recorder.values[Keys.ALLOWED_EEC_SERVICES])
         assertNull(recorder.values[Keys.CAUSE])
     }
 

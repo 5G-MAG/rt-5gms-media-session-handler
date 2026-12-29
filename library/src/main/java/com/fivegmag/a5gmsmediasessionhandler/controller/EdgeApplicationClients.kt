@@ -55,7 +55,8 @@ data class ServicesSubscriptionRequest(
     val acProfile: String?,
     val securityCredentials: String?,
     val easCharacteristics: String?,
-    val requestedServices: List<String>?
+    val requestedServices: List<String>?,
+    val easDynamicInformationFilters: String? = null
 )
 
 /** The ACR trigger request (table 8.14.3.10-1): the AC profile as the application gave it, the requested ACR action and the identifier of the S-EAS */
@@ -76,7 +77,8 @@ data class ServicesSubscriptionUpdateRequest(
     val securityCredentials: String?,
     val requestedServices: List<String>?,
     val easCharacteristics: String?,
-    val preferredEcsps: List<String>?
+    val preferredEcsps: List<String>?,
+    val easDynamicInformationFilters: String? = null
 )
 
 /** The successful EEC services subscription update response (table 8.14.3.16-1) */
@@ -92,7 +94,8 @@ data class ServicesSubscription(
     val acProfile: JsonObject,
     val easCharacteristics: JsonArray?,
     val confirmedServices: List<String>,
-    val notificationDetails: Messenger
+    val notificationDetails: Messenger,
+    val easDynamicInformationFilters: JsonArray? = null
 )
 
 /**
@@ -135,11 +138,13 @@ data class AcRegistration(
  */
 class EdgeApplicationClients(private val edge: EdgeController) {
     companion object {
-        /** The EEC services that this EEC handles: EAS discovery. The EAS dynamic information and the ACR need the EDGE-1 operations that this EEC does not have */
-        val SUPPORTED_SERVICES = listOf(EecServices.EAS_DISCOVERY)
+        /** The EEC services that this EEC handles: EAS discovery and EAS dynamic information. The ACR is not handled (it needs the EDGE-3 and EDGE-1 ACR procedures that this EEC does not have) */
+        val SUPPORTED_SERVICES = listOf(EecServices.EAS_DISCOVERY, EecServices.EAS_DYNAMIC_INFORMATION)
         private val KNOWN_SERVICES = setOf(EecServices.EAS_DISCOVERY, EecServices.EAS_DYNAMIC_INFORMATION, EecServices.ACR)
         private const val TAG = "5GMS-EdgeApplicationClients"
         private const val AC_PROFILE_INVALID = "The AC profile is missing, is not a JSON object or has no acId"
+        private const val DYNAMIC_FILTERS_MISSING = "The list of EAS dynamic information filters of the EAS dynamic information service is missing"
+        private const val DYNAMIC_FILTERS_INVALID = "The EAS dynamic information filters are not a JSON array of objects with at least one element, each with the identifier of the EAS (eecId)"
         private const val EAS_CHARACTERISTICS_INVALID = "The EAS characteristics are not a JSON array of objects with at least one element"
     }
 
@@ -275,8 +280,12 @@ class EdgeApplicationClients(private val edge: EdgeController) {
             is EdgeAcOutcome.Failure -> return handled
             is EdgeAcOutcome.Success -> handled.value
         }
+        val dynamicFilters = when (val filters = dynamicFiltersOf(confirmed, request.easDynamicInformationFilters)) {
+            is EdgeAcOutcome.Failure -> return filters
+            is EdgeAcOutcome.Success -> filters.value
+        }
         if (notificationDetails == null) return EdgeAcOutcome.Failure("The notification details of the subscription are missing")
-        val subscription = ServicesSubscription(UUID.randomUUID().toString(), owner, profile!!, characteristics, confirmed, notificationDetails)
+        val subscription = ServicesSubscription(UUID.randomUUID().toString(), owner, profile!!, characteristics, confirmed, notificationDetails, dynamicFilters)
         subscriptions[subscription.id] = subscription
         return EdgeAcOutcome.Success(ServicesSubscriptionResponse(subscription.id, confirmed))
     }
@@ -302,6 +311,12 @@ class EdgeApplicationClients(private val edge: EdgeController) {
             is EdgeAcOutcome.Failure -> return handled
             is EdgeAcOutcome.Success -> handled.value
         }
+        val dynamicFilters = if (EecServices.EAS_DYNAMIC_INFORMATION !in confirmed) null
+        else if (request.easDynamicInformationFilters == null && request.requestedServices == null) subscription.easDynamicInformationFilters
+        else when (val filters = dynamicFiltersOf(confirmed, request.easDynamicInformationFilters)) {
+            is EdgeAcOutcome.Failure -> return filters
+            is EdgeAcOutcome.Success -> filters.value
+        }
         val profile = request.preferredEcsps?.let { list ->
             subscription.acProfile.deepCopy().apply { add("prefEcsps", JsonArray().apply { list.forEach { add(it) } }) }
         } ?: subscription.acProfile
@@ -309,7 +324,8 @@ class EdgeApplicationClients(private val edge: EdgeController) {
             acProfile = profile,
             easCharacteristics = characteristics ?: subscription.easCharacteristics,
             confirmedServices = confirmed,
-            notificationDetails = notificationDetails ?: subscription.notificationDetails
+            notificationDetails = notificationDetails ?: subscription.notificationDetails,
+            easDynamicInformationFilters = dynamicFilters
         )
         endWatches(id)
         return EdgeAcOutcome.Success(ServicesSubscriptionUpdateResponse(confirmed))
@@ -380,6 +396,21 @@ class EdgeApplicationClients(private val edge: EdgeController) {
     }
 
     /**
+     * The list of EAS dynamic information filters of a request: it is mandatory under the EAS dynamic information service (tables 8.14.3.12-1 and
+     * 8.14.3.15-1), so a request for the service without it fails, and so does one with a list that is not the filters of TS 24.558 (EasDynamicInfoFilterData:
+     * the identifier of the EAS is the one required attribute, which the OpenAPI file names eecId). Null when the service is not among the [confirmed] ones.
+     */
+    private fun dynamicFiltersOf(confirmed: List<String>, text: String?): EdgeAcOutcome<JsonArray?> {
+        if (EecServices.EAS_DYNAMIC_INFORMATION !in confirmed) return EdgeAcOutcome.Success(null)
+        if (text == null) return EdgeAcOutcome.Failure(DYNAMIC_FILTERS_MISSING)
+        val list = parseJson(text)?.takeIf { it.isJsonArray }?.asJsonArray
+        val valid = list != null && list.size() > 0 && list.all {
+            it.isJsonObject && it.asJsonObject.get("eecId")?.let { id -> id.isJsonPrimitive && id.asString.isNotBlank() } == true
+        }
+        return if (valid) EdgeAcOutcome.Success(list) else EdgeAcOutcome.Failure(DYNAMIC_FILTERS_INVALID)
+    }
+
+    /**
      * Step 4 of clause 8.14.2.5.2: the EEC executes the services of the subscription. The EAS discovery service asks the servers for the EAS of the AC
      * profile and the EAS characteristics of the subscription, and the result is the notification (table 8.14.3.14-1) to send to the notification details
      * of the subscription, or null when there is nothing to tell: the subscription has ended, or no EAS was found. Blocks on the network.
@@ -397,8 +428,9 @@ class EdgeApplicationClients(private val edge: EdgeController) {
     /**
      * The rest of step 4 of clause 8.14.2.5.2: the EEC follows the services of the subscription at the Edge Enabler Server, which tells when an event occurs
      * (clause 8.5.2.3 of TS 23.558). For the EAS discovery service it subscribes at the server for the change of the EAS availability, with the AC profile
-     * and the EAS characteristics of the subscription; a notification of the server becomes the EEC services notification (clause 8.14.2.5.3), which [deliver]
-     * gets, with the EAS profiles of the notification. What an earlier call made for the subscription is ended first, so a subscription that was updated starts
+     * and the EAS characteristics of the subscription, and for the EAS dynamic information service for the change of the EAS dynamic information, with the
+     * filters of the subscription; a notification of the server becomes the EEC services notification (clause 8.14.2.5.3), which [deliver] gets, with the EAS
+     * profiles of the notification and the service that it relates to. What an earlier call made for the subscription is ended first, so a subscription that was updated starts
      * from its present state. Blocks on the network. A subscription that does not exist (any more) is not followed.
      */
     fun follow(subscriptionId: String, deliver: (ServicesNotification) -> Unit) {
@@ -408,11 +440,17 @@ class EdgeApplicationClients(private val edge: EdgeController) {
         val ecsRoots = registered?.ecsInformation.orEmpty().map { apiRootOf(it) }
         val started = ArrayList<EesWatch>()
         for (service in subscription.confirmedServices) {
-            if (service != EecServices.EAS_DISCOVERY) continue
+            val (event, filter) = when (service) {
+                EecServices.EAS_DISCOVERY ->
+                    Pair(EasDiscoveryEvent.EAS_AVAILABILITY_CHANGE, discoveryFilter(subscription.acProfile, subscription.easCharacteristics))
+                EecServices.EAS_DYNAMIC_INFORMATION -> {
+                    val filters = subscription.easDynamicInformationFilters ?: continue
+                    Pair(EasDiscoveryEvent.EAS_DYNAMIC_INFO_CHANGE, JsonObject().apply { add("dynInfoFilter", filters) })
+                }
+                else -> continue
+            }
             val watch = AtomicReference<EesWatch?>()
-            val outcome = edge.watchEas(
-                ecsRoots, subscription.acProfile, EasDiscoveryEvent.EAS_AVAILABILITY_CHANGE, discoveryFilter(subscription.acProfile, subscription.easCharacteristics)
-            ) { event -> onEesNotification(subscriptionId, service, watch.get(), event, deliver) }
+            val outcome = edge.watchEas(ecsRoots, subscription.acProfile, event, filter) { notice -> onEesNotification(subscriptionId, service, watch.get(), notice, deliver) }
             if (outcome is EdgeAcOutcome.Success) {
                 watch.set(outcome.value)
                 started.add(outcome.value)
@@ -431,11 +469,11 @@ class EdgeApplicationClients(private val edge: EdgeController) {
     }
 
     /** A notification of the Edge Enabler Server: the EAS discovery notification (EasDiscoveryNotification of TS 24.558) becomes the EEC services notification */
-    private fun onEesNotification(subscriptionId: String, service: String, watch: EesWatch?, event: JsonObject, deliver: (ServicesNotification) -> Unit) {
+    private fun onEesNotification(subscriptionId: String, service: String, watch: EesWatch?, notice: JsonObject, deliver: (ServicesNotification) -> Unit) {
         val subscription = subscriptions[subscriptionId] ?: return
-        val named = event.get("subId")?.takeIf { it.isJsonPrimitive }?.asString
+        val named = notice.get("subId")?.takeIf { it.isJsonPrimitive }?.asString
         if (watch != null && named != watch.subscriptionId) return
-        val found = event.get("discoveredEas")?.takeIf { it.isJsonArray }?.asJsonArray?.filter { it.isJsonObject }?.map { it.asJsonObject }.orEmpty()
+        val found = notice.get("discoveredEas")?.takeIf { it.isJsonArray }?.asJsonArray?.filter { it.isJsonObject }?.map { it.asJsonObject }.orEmpty()
         if (found.isEmpty()) return
         deliver(ServicesNotification(subscription.id, subscription.notificationDetails, profilesOf(found), service))
     }

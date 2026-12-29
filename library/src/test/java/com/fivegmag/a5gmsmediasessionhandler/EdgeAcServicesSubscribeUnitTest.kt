@@ -119,13 +119,13 @@ class EdgeAcServicesSubscribeUnitTest {
     // step 3: "The response includes the list of services that the EEC will handle": the services that the EEC does not handle are not in it
     @Test
     fun case_81b5b6e028a0_aServiceThatTheEecDoesNotHandleIsNotConfirmed() {
-        val services = listOf(EecServices.ACR, EecServices.EAS_DISCOVERY, EecServices.EAS_DYNAMIC_INFORMATION)
+        val services = listOf(EecServices.ACR, EecServices.EAS_DISCOVERY)
         assertEquals(listOf(EecServices.EAS_DISCOVERY), created(clients.subscribe(1, notificationDetails, request(services = services))).confirmedServices)
     }
 
     @Test
     fun case_81b5b6e028a0_aSubscriptionForServicesThatTheEecDoesNotHandleFailsWithTheCause() {
-        val outcome = clients.subscribe(1, notificationDetails, request(services = listOf(EecServices.ACR, EecServices.EAS_DYNAMIC_INFORMATION)))
+        val outcome = clients.subscribe(1, notificationDetails, request(services = listOf(EecServices.ACR)))
         assertTrue(cause(outcome).contains("none of the"))
         assertEquals(0, clients.subscriptionCount())
     }

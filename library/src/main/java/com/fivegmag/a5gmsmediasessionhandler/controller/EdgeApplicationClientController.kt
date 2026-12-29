@@ -6,6 +6,7 @@ import android.os.Messenger
 import android.util.Log
 import com.fivegmag.a5gmscommonlibrary.helpers.EdgeApplicationClientBundleKeys as Keys
 import com.fivegmag.a5gmscommonlibrary.helpers.EdgeApplicationClientMessageTypes
+import com.fivegmag.a5gmscommonlibrary.helpers.EecServices
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerBundleKeys
 import com.fivegmag.a5gmscommonlibrary.models.EcsConfigurationInformation
 import com.fivegmag.a5gmsmediasessionhandler.models.ClientSessionData
@@ -163,7 +164,8 @@ class EdgeApplicationClientController(
             data.getString(Keys.AC_PROFILE),
             data.getString(Keys.SECURITY_CREDENTIALS),
             data.getString(Keys.EAS_CHARACTERISTICS),
-            data.getStringArrayList(Keys.REQUESTED_EEC_SERVICES)
+            data.getStringArrayList(Keys.REQUESTED_EEC_SERVICES),
+            data.getString(Keys.EAS_DYNAMIC_INFORMATION_FILTERS)
         )
         val replyTo = replyTo(msg, clientId)
         val outcome = clients.subscribe(clientId, replyTo, request)
@@ -192,7 +194,8 @@ class EdgeApplicationClientController(
             data.getString(Keys.SECURITY_CREDENTIALS),
             data.getStringArrayList(Keys.REQUESTED_EEC_SERVICES),
             data.getString(Keys.EAS_CHARACTERISTICS),
-            data.getStringArrayList(Keys.PREFERRED_ECSP_LIST)
+            data.getStringArrayList(Keys.PREFERRED_ECSP_LIST),
+            data.getString(Keys.EAS_DYNAMIC_INFORMATION_FILTERS)
         )
         val outcome = clients.updateSubscription(clientId, msg.replyTo, request)
         val answer = when (outcome) {
@@ -234,9 +237,13 @@ class EdgeApplicationClientController(
         })
     }
 
+    /** The notification names the service that it relates to by the key of its list of EAS profiles (table 8.14.3.14-1) */
     private fun notifyAc(notification: ServicesNotification) = reply(
         EdgeApplicationClientMessageTypes.SERVICES_NOTIFY,
-        mapOf(Keys.SUBSCRIPTION_ID to notification.subscriptionId, Keys.EAS_PROFILES to notification.easProfiles),
+        mapOf(
+            Keys.SUBSCRIPTION_ID to notification.subscriptionId,
+            (if (notification.service == EecServices.EAS_DYNAMIC_INFORMATION) Keys.EAS_DYNAMIC_INFORMATION_PROFILES else Keys.EAS_PROFILES) to notification.easProfiles
+        ),
         notification.notificationDetails
     )
 

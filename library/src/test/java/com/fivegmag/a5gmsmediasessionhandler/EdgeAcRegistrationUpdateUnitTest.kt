@@ -56,7 +56,7 @@ class EdgeAcRegistrationUpdateUnitTest {
     @Test
     fun case_81b5b6e028a0_anUpdateIsAnsweredWithTheServicesTheAcIsAuthorizedFor() {
         val answer = (update(acProfile = """{"acId": "com.example.player", "acType": "game"}""") as EdgeAcOutcome.Success<AcRegistrationUpdateResponse>).value
-        assertEquals(listOf(EecServices.EAS_DISCOVERY), answer.allowedServices)
+        assertEquals(listOf(EecServices.EAS_DISCOVERY, EecServices.EAS_DYNAMIC_INFORMATION), answer.allowedServices)
         assertNull(answer.expirationTime)
     }
 
@@ -145,7 +145,7 @@ class EdgeAcRegistrationUpdateUnitTest {
         send(EdgeApplicationClientMessageTypes.AC_REGISTRATION_UPDATE, Keys.REGISTRATION_ID to id, Keys.SECURITY_CREDENTIALS to "credentials", Keys.AC_PROFILE to profile)
         verify(exactly = 1) { outgoing.sendMessage(EdgeApplicationClientMessageTypes.AC_REGISTRATION_UPDATE_REPLY, any(), replyTo) }
         assertEquals(true, recorder.values[SessionHandlerBundleKeys.SUCCEEDED])
-        assertEquals(arrayListOf(EecServices.EAS_DISCOVERY), recorder.values[Keys.ALLOWED_EEC_SERVICES])
+        assertEquals(arrayListOf(EecServices.EAS_DISCOVERY, EecServices.EAS_DYNAMIC_INFORMATION), recorder.values[Keys.ALLOWED_EEC_SERVICES])
         assertNull(recorder.values[Keys.CAUSE])
     }
 
