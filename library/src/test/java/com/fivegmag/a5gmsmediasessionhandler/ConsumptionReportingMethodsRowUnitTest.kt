@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Message
 import android.os.Messenger
+import com.fivegmag.a5gmscommonlibrary.helpers.PlayerStates
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerBundleKeys as Keys
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerEvents
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerMessageTypes
@@ -12,6 +13,7 @@ import com.fivegmag.a5gmscommonlibrary.models.ServiceAccessInformation
 import com.fivegmag.a5gmsmediasessionhandler.controller.ClientKey
 import com.fivegmag.a5gmsmediasessionhandler.models.ClientSessionData
 import com.fivegmag.a5gmsmediasessionhandler.models.ConsumptionReportingSessionData
+import com.fivegmag.a5gmsmediasessionhandler.models.GeneralSessionStatus
 import com.fivegmag.a5gmsmediasessionhandler.models.QoeMetricsReportingSessionDataEntry
 import com.fivegmag.a5gmsmediasessionhandler.models.ServiceAccessInformationSessionData
 import com.fivegmag.a5gmsmediasessionhandler.network.IConsumptionReportingApi
@@ -21,11 +23,16 @@ import com.fivegmag.a5gmsmediasessionhandler.service.OutgoingMessageHandler
 import com.google.gson.Gson
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkConstructor
+import io.mockk.unmockkConstructor
 import io.mockk.verify
 import okhttp3.OkHttpClient
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -33,6 +40,7 @@ import org.junit.Before
 import org.junit.Test
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
+import java.lang.reflect.Modifier
 import java.util.Properties
 import java.util.Timer
 import java.util.concurrent.CopyOnWriteArrayList
@@ -45,14 +53,15 @@ import java.util.concurrent.CopyOnWriteArrayList
  * the sample percentage, the activity, the timer), the configuration that the Service Access Information gave, the notifications CONSUMPTION_REPORTING_ACTIVATED and
  * CONSUMPTION_REPORTING_STOPPED, the requests to the Media Player (GET_CONSUMPTION_REPORT and UPDATE_PLAYBACK_CONSUMPTION_REPORTING_CONFIGURATION), the status reply
  * and the reports that reach the Media AF at M5. The sweep is made once with the reporting not started and once with it running.
- * Left out of the sweep are the messages that the Media Session Handler needs for something other than a command of the reporting, each for its own reason:
- * REGISTER_CLIENT and UNREGISTER_CLIENT (the client), SET_M5_ENDPOINT (the Media AF that the application names for M5: it discards the Service Access Information that
- * the session holds, and with it the configuration that the reporting follows), CREATE_MEDIA_DELIVERY_SESSION, DESTROY_MEDIA_DELIVERY_SESSION,
- * START_PLAYBACK_BY_SERVICE_LIST_ENTRY_MESSAGE and LAUNCH_SERVICE_URL (the media delivery session that the reporting belongs to), STATUS_MESSAGE (the state of the
- * playback that the Media Player reports: the first READY starts the reporting and ENDED stops it, which is the life of the session and no method),
- * CONSUMPTION_REPORT (the report that the Media Player hands over), GET_CONSUMPTION_REPORTING_STATUS (the status request, looked at by its own test) and
- * SET_CONSUMPTION_REPORTING_PREFERENCES (the preference of the user: an implementation choice of the Media Session Handler that the clause does not define and that only
- * keeps reports back, see ConsumptionReportingPreferencesUnitTest; looked at by its own test).
+ * Left out of the sweep are the messages that the Media Session Handler needs for something other than a command of the reporting. The methods of the media delivery
+ * session of clause 11.2 (REGISTER_CLIENT and UNREGISTER_CLIENT for the client, SET_M5_ENDPOINT for the Media AF of M5, CREATE_MEDIA_DELIVERY_SESSION,
+ * DESTROY_MEDIA_DELIVERY_SESSION, START_PLAYBACK_BY_SERVICE_LIST_ENTRY_MESSAGE and LAUNCH_SERVICE_URL for the session itself, through which the reporting follows the session) are
+ * not looked at here. The four messages that concern the reporting each have tests of their own that show what the message may do and what it may not: STATUS_MESSAGE (the
+ * state READY activates the reporting that the Service Access Information configures, once; the state ENDED stops it; no other state does anything), CONSUMPTION_REPORT (the
+ * report that the Media Player hands over: submitted where the reporting runs, reaching nobody where it does not), GET_CONSUMPTION_REPORTING_STATUS (the status request of table
+ * 11.5.2-1) and SET_CONSUMPTION_REPORTING_PREFERENCES (the clause does not mention it: it is the consent of the user, step 8 of the consumption reporting procedure of the
+ * architecture specification, and it holds reports back without starting, stopping or configuring the reporting). A last test checks that every message number that the sweep
+ * leaves out is one of the session methods or has such a test.
  *
  * Clause 11.6.1 says the same of Metrics Reporting: no methods are exposed by the Media Session Handler in this release to control Metrics Reporting by the Media
  * Session Handler. The same sweep is made for it, with what the Media Session Handler holds of the metrics reporting of the session (the record of each metrics
@@ -139,6 +148,8 @@ class ConsumptionReportingMethodsRowUnitTest {
         handler.initialize(Properties().apply { setProperty("defaultServiceAccessInformationTimerInterval", "3600") })
         val data = ClientSessionData(replyTo)
         data.mediaDeliverySessionId = "mds-1"
+        // a session that was created: the notifications of the reporting are sent to its client only then
+        data.generalStatus = GeneralSessionStatus("movie-7", "http://127.0.0.1/sai/manifest.mpd")
         data.accessToken = "t"
         data.serviceAccessInformationSessionData = ServiceAccessInformationSessionData(
             serviceAccessInformation = Gson().fromJson(
@@ -213,6 +224,88 @@ class ConsumptionReportingMethodsRowUnitTest {
         sentTypes.clear()
         events.clear()
         handler.IncomingHandler().handleMessage(probe(what, bundle))
+    }
+
+    /** The status message of the Media Player with a playback state: the state is what the Media Session Handler reads of it */
+    private fun statusBundle(state: String): Bundle {
+        val bundle = full()
+        every { bundle.getString("playbackState", "") } returns state
+        every { bundle.getString("playbackState") } returns state
+        return bundle
+    }
+
+    private fun status(state: String) = send(SessionHandlerMessageTypes.STATUS_MESSAGE, statusBundle(state))
+
+    /** The preference message with a value of the consumption reporting preference */
+    private fun preferencesBundle(enabled: Boolean): Bundle {
+        val bundle = full()
+        every { bundle.getBoolean(Keys.CONSUMPTION_REPORTING_ENABLED) } returns enabled
+        return bundle
+    }
+
+    /** The message of the Media Player that hands over a consumption report */
+    private fun reportBundle(): Bundle {
+        val bundle = full()
+        every { bundle.getString("consumptionReport") } returns """{"consumptionReportingUnits":[]}"""
+        return bundle
+    }
+
+    /** A timer of the Media Session Handler runs on a thread of its own: wait until it has sent the message */
+    private fun waitForSent(type: Int) {
+        val end = System.currentTimeMillis() + 10000
+        while (type !in sentTypes && System.currentTimeMillis() < end) Thread.sleep(20)
+        assertTrue("message $type was not sent: $sentTypes", type in sentTypes)
+    }
+
+    private fun waitForRequests(count: Int) {
+        val end = System.currentTimeMillis() + 10000
+        while (af.requests.size < count && System.currentTimeMillis() < end) Thread.sleep(20)
+        Thread.sleep(100)
+    }
+
+    /** What a timer or a request needs to show itself, on a machine that is loaded */
+    private fun settle() = Thread.sleep(300)
+
+    /** The JSON of the Android platform does nothing in a unit test: the report that the Media Session Handler completes with the session identifier is the same text here */
+    private fun withJson(block: () -> Unit) {
+        mockkConstructor(JSONObject::class)
+        every { anyConstructed<JSONObject>().put(any<String>(), any<Any>()) } answers { self as JSONObject }
+        every { anyConstructed<JSONObject>().toString() } returns """{"sessionId":"s"}"""
+        try {
+            block()
+        } finally {
+            unmockkConstructor(JSONObject::class)
+        }
+    }
+
+    /** The Service Access Information of the session with the given Client Consumption Reporting Configuration (null: none) and the metrics configuration of the session */
+    private fun useConsumptionConfiguration(configurationJson: String?) {
+        val part = if (configurationJson == null) "" else ""","clientConsumptionReportingConfiguration":$configurationJson"""
+        sessions[clientId]!!.serviceAccessInformationSessionData = ServiceAccessInformationSessionData(
+            serviceAccessInformation = Gson().fromJson(
+                """{"provisioningSessionId":"ps1"$part,"clientMetricsReportingConfigurations":$metricsConfiguration}""",
+                ServiceAccessInformation::class.java
+            )
+        )
+    }
+
+    /** The playback states of the Media Player that are neither READY nor ENDED, and some that are no state at all */
+    private fun otherPlaybackStates(): List<String> {
+        val states = PlayerStates::class.java.declaredFields
+            .filter { Modifier.isStatic(it.modifiers) && it.type == String::class.java }
+            .map { it.get(null) as String }
+        assertTrue("PlayerStates has no READY or no ENDED: $states", PlayerStates.READY in states && PlayerStates.ENDED in states)
+        return states.filter { it != PlayerStates.READY && it != PlayerStates.ENDED } + listOf("", "ready", "UNSEEN")
+    }
+
+    /** No consumption reporting was started for the session: no endpoint, nobody drawn, not active, no timer, no notification or request to the Media Player, nothing at the Media AF */
+    private fun assertNoReportingStarted(label: String) {
+        assertFalse("$label: drawn", reporting().selected)
+        assertFalse("$label: active", reporting().active)
+        assertNull("$label: timer", reporting().reportingTimer)
+        assertTrue("$label: events ${events.toList()}", events.none { it in reportingEvents })
+        assertTrue("$label: messages ${sentTypes.toList()}", sentTypes.none { it in reportingMessages })
+        assertTrue("$label: the Media AF was reached", af.requests.isEmpty())
     }
 
     /** What a sweep looks at for one kind of reporting: the messages it leaves out, the notifications and the messages to the Media Player that no message may cause, and what is held */
@@ -420,5 +513,222 @@ class ConsumptionReportingMethodsRowUnitTest {
         check("status request")
         assertTrue(events.none { it in metricsEvents })
         verify(exactly = 1) { outgoing.sendMessage(SessionHandlerMessageTypes.GET_METRICS_REPORTING_STATUS_REPLY, any(), replyTo) }
+    }
+
+    // Clause 11.5.1 lists no method that controls the consumption reporting. The Media Player's status message with the state READY is not one: it tells the Media Session
+    // Handler that the playback is ready, and what the Media Session Handler does about reporting then is what the Service Access Information configures (activation of the
+    // reporting procedure for the media delivery session, and the report of the start of consumption). The message carries no parameter of the reporting. The test shows what
+    // it may do (activate the configured reporting of a session that has not started it, once) and, in the cases that follow, what it may not
+    @Test
+    fun case_f5a5bbe2e4e9_statusMessageReadyActivatesTheReportingThatTheServiceAccessInformationConfiguresAndNothingElse() {
+        val configuration = configured()!!
+        assertNull(reporting().api)
+        assertFalse(reporting().active)
+        status(PlayerStates.READY)
+        waitForSent(SessionHandlerMessageTypes.GET_CONSUMPTION_REPORT)
+        // activated for the media delivery session, with an endpoint that is one of the serverAddresses of the configuration, drawn by its samplePercentage, with its timer
+        assertNotNull(reporting().api)
+        assertEquals(af.baseUrl, reporting().reportingSelectedServerAddress)
+        assertTrue(reporting().selected)
+        assertTrue(reporting().active)
+        assertNotNull(reporting().reportingTimer)
+        assertEquals(listOf(SessionHandlerEvents.ConsumptionReporting.CONSUMPTION_REPORTING_ACTIVATED), events.filter { it in reportingEvents })
+        // the configuration is what the Service Access Information gave, and the message reached nobody else
+        assertSame(configuration, configured())
+        assertEquals(5, configuration.reportingInterval)
+        assertEquals(listOf(af.baseUrl), configuration.serverAddresses)
+        assertEquals(100.0f, configuration.samplePercentage)
+        assertTrue(af.requests.isEmpty())
+    }
+
+    // The same message starts nothing where the Service Access Information does not call for reporting: with no Client Consumption Reporting Configuration nothing is chosen,
+    // drawn or started; with a samplePercentage of 0 the client is not drawn, so it is not activated, has no timer and is not asked for a report
+    @Test
+    fun case_f5a5bbe2e4e9_statusMessageReadyStartsNoReportingWhereTheServiceAccessInformationDoesNotCallForIt() {
+        useConsumptionConfiguration(null)
+        status(PlayerStates.READY)
+        settle()
+        assertNull(reporting().api)
+        assertNull(reporting().reportingSelectedServerAddress)
+        assertNoReportingStarted("without a configuration")
+        sessions[clientId]!!.initializedSession = false
+        useConsumptionConfiguration("""{"serverAddresses":["${af.baseUrl}"],"samplePercentage":0.0,"reportingInterval":5,"accessReporting":false}""")
+        status(PlayerStates.READY)
+        settle()
+        assertNoReportingStarted("with a samplePercentage of 0")
+        assertEquals(0.0f, configured()!!.samplePercentage)
+    }
+
+    // Neither a second READY nor any other state of the playback starts, stops or reconfigures the reporting: with the reporting not started they start nothing, and with it
+    // running the record is what it was (the endpoint and its server address, the draw, the activity and the timer), no notification and no request to the Media Player is sent
+    @Test
+    fun case_f5a5bbe2e4e9_aSecondReadyAndEveryOtherPlaybackStateChangeNothingOfTheConsumptionReporting() {
+        val others = otherPlaybackStates()
+        for (state in others) {
+            status(state)
+            assertNoReportingStarted("state '$state', not started")
+        }
+        status(PlayerStates.READY)
+        waitForSent(SessionHandlerMessageTypes.GET_CONSUMPTION_REPORT)
+        val before = held()
+        for (state in listOf(PlayerStates.READY) + others) {
+            status(state)
+            Thread.sleep(30)
+            assertUnchanged("state '$state', running", before)
+            assertTrue("state '$state' sent ${events.toList()}", events.none { it in reportingEvents })
+            assertTrue("state '$state' sent ${sentTypes.toList()}", sentTypes.none { it in reportingMessages })
+        }
+        assertTrue(af.requests.isEmpty())
+    }
+
+    // The status message with the state ENDED stops the reporting of the session whose reporting runs (the interval timer is disabled when the media delivery session comes to an
+    // end) and does no more than that: the notification CONSUMPTION_REPORTING_STOPPED is sent once, and the endpoint, the draw, the last report and the configuration stay. With
+    // a session that does not report there is nothing to stop and no notification
+    @Test
+    fun case_f5a5bbe2e4e9_statusMessageEndedStopsTheReportingOfTheSessionAndChangesNothingElseOfIt() {
+        running()
+        reporting().lastReport = """{"sessionId":"mds-1"}"""
+        val before = held()
+        status(PlayerStates.ENDED)
+        assertNull(reporting().reportingTimer)
+        assertFalse(reporting().active)
+        assertEquals(listOf(SessionHandlerEvents.ConsumptionReporting.CONSUMPTION_REPORTING_STOPPED), events.filter { it in reportingEvents })
+        assertSame(before.instance, reporting())
+        assertSame(api, reporting().api)
+        assertEquals(af.baseUrl, reporting().reportingSelectedServerAddress)
+        assertTrue(reporting().selected)
+        assertEquals("""{"sessionId":"mds-1"}""", reporting().lastReport)
+        assertSame(before.configuration, configured())
+        assertTrue(sentTypes.none { it in reportingMessages })
+        assertTrue(af.requests.isEmpty())
+        status(PlayerStates.ENDED)
+        assertTrue("a second ENDED sent ${events.toList()}", events.none { it in reportingEvents })
+        reporting().api = null
+        reporting().selected = false
+        status(PlayerStates.ENDED)
+        assertTrue("ENDED of a session that does not report sent ${events.toList()}", events.none { it in reportingEvents })
+    }
+
+    // CONSUMPTION_REPORT is the report that the Media Player hands over, not a command. Where the reporting runs, the Media Session Handler submits it to the Media AF of the
+    // configuration at M5 and resets the interval timer, and tells the client that a new report has been sent; it starts, stops and changes nothing else of the reporting.
+    // Where the reporting does not run (no endpoint, the client was not drawn, no configuration) the message reaches nobody and starts nothing
+    @Test
+    fun case_f5a5bbe2e4e9_consumptionReportIsSubmittedWhereTheReportingRunsAndStartsNothingWhereItDoesNot() {
+        withJson {
+            af.answer("POST", "provisioning-sessions/ps1/consumption-reporting/", MediaAfDouble.Response(204))
+            // not started: nothing is chosen, drawn or started, and nothing is submitted
+            send(SessionHandlerMessageTypes.CONSUMPTION_REPORT, reportBundle())
+            settle()
+            assertNull(reporting().api)
+            assertNull(reporting().reportingSelectedServerAddress)
+            assertNoReportingStarted("not started")
+            // an endpoint but not drawn: nothing is submitted
+            running()
+            reporting().selected = false
+            reporting().active = false
+            val notDrawn = held()
+            send(SessionHandlerMessageTypes.CONSUMPTION_REPORT, reportBundle())
+            settle()
+            assertUnchanged("not drawn", notDrawn)
+            assertTrue(af.requests.isEmpty())
+            // no configuration: nothing is submitted
+            useConsumptionConfiguration(null)
+            send(SessionHandlerMessageTypes.CONSUMPTION_REPORT, reportBundle())
+            settle()
+            assertTrue(af.requests.isEmpty())
+            // running: the report goes to the Media AF of the configuration, with the token of the session, once
+            useConsumptionConfiguration(configuration)
+            running()
+            val used = configured()!!
+            send(SessionHandlerMessageTypes.CONSUMPTION_REPORT, reportBundle())
+            waitForRequests(1)
+            assertEquals(listOf("POST /3gpp-maf-session-handling/v1/provisioning-sessions/ps1/consumption-reporting/"), af.requests.map { it.method + " " + it.path })
+            assertEquals("Bearer t", af.requests.single().authorization)
+            // the interval timer is reset (a new timer replaces the one that ran), and the client is told of the new report
+            assertNotSame(timer, reporting().reportingTimer)
+            assertNotNull(reporting().reportingTimer)
+            val end = System.currentTimeMillis() + 10000
+            while (SessionHandlerEvents.ConsumptionReporting.NEW_CONSUMPTION_REPORT !in events && System.currentTimeMillis() < end) Thread.sleep(20)
+            assertTrue(SessionHandlerEvents.ConsumptionReporting.NEW_CONSUMPTION_REPORT in events)
+            assertEquals("""{"sessionId":"s"}""", reporting().lastReport)
+            // nothing else of the reporting changed: the endpoint, the draw, the activity and the configuration
+            assertSame(api, reporting().api)
+            assertEquals(af.baseUrl, reporting().reportingSelectedServerAddress)
+            assertTrue(reporting().selected)
+            assertTrue(reporting().active)
+            assertSame(used, configured())
+            assertTrue(events.none { it in reportingEvents })
+            assertTrue(sentTypes.none { it in reportingMessages })
+        }
+    }
+
+    // SET_CONSUMPTION_REPORTING_PREFERENCES is not mentioned by clause 11.5.1 or anywhere in the Consumption Reporting API of the Media Session Handling specification. It is the
+    // message of the consent of the user, step 8 of the consumption reporting procedure of the architecture specification ("The Media Player transmits consumption reporting user
+    // preferences to the Media Session Handler"), and that is outside the clause. What it does is shown here and not claimed to be nothing: with the preference false the Media
+    // Session Handler keeps the reports back (the Media Player is not asked for one, a report handed over is not submitted) and with it true they go again. What it does not do, with
+    // either value: it starts, stops and configures nothing (the reporting is activated by the status message and by nothing in the preference)
+    @Test
+    fun case_f5a5bbe2e4e9_setConsumptionReportingPreferencesIsNotInTheClauseItIsTheConsentOfTheUserAndItOnlyHoldsReportsBack() {
+        withJson {
+            af.answer("POST", "provisioning-sessions/ps1/consumption-reporting/", MediaAfDouble.Response(204))
+            // with the reporting not started the message starts nothing, whatever the value, and a report handed over then still reaches nobody
+            for (enabled in listOf(false, true)) {
+                val before = held()
+                send(SessionHandlerMessageTypes.SET_CONSUMPTION_REPORTING_PREFERENCES, preferencesBundle(enabled))
+                assertUnchanged("not started, enabled $enabled", before)
+                assertNoReportingStarted("not started, enabled $enabled")
+            }
+            send(SessionHandlerMessageTypes.CONSUMPTION_REPORT, reportBundle())
+            settle()
+            assertNoReportingStarted("a report with the preference true")
+            // with the preference false the reporting is still activated as configured, but the Media Player is not asked for a report and a report that it hands over is not submitted
+            send(SessionHandlerMessageTypes.SET_CONSUMPTION_REPORTING_PREFERENCES, preferencesBundle(false))
+            status(PlayerStates.READY)
+            settle()
+            assertTrue(reporting().active)
+            assertNotNull(reporting().reportingTimer)
+            assertTrue("the Media Player was asked ${sentTypes.toList()}", SessionHandlerMessageTypes.GET_CONSUMPTION_REPORT !in sentTypes)
+            send(SessionHandlerMessageTypes.CONSUMPTION_REPORT, reportBundle())
+            settle()
+            assertTrue("a report was submitted", af.requests.isEmpty())
+            // the preference true again: the message itself changes nothing of the reporting, and the reports go
+            val before = held()
+            send(SessionHandlerMessageTypes.SET_CONSUMPTION_REPORTING_PREFERENCES, preferencesBundle(true))
+            assertUnchanged("running, enabled true", before)
+            assertTrue(events.none { it in reportingEvents })
+            assertTrue(sentTypes.none { it in reportingMessages })
+            send(SessionHandlerMessageTypes.CONSUMPTION_REPORT, reportBundle())
+            waitForRequests(1)
+            assertEquals(1, af.requests.size)
+        }
+    }
+
+    // The messages of the interface are the numbers of SessionHandlerMessageTypes: every one of them is inside the range that the sweeps send, and each one that a sweep leaves out
+    // is either one of the methods of the media delivery session (clause 11.2: the client, the Media AF at M5, the creation, the destruction and the launch of a session, through
+    // which the reporting follows the session) or has a test above that looks at what it may and may not do about the consumption reporting, which exists in this class
+    @Test
+    fun case_f5a5bbe2e4e9_everyMessageOfTheInterfaceIsSweptOrLookedAtByATestThatExists() {
+        val numbers = SessionHandlerMessageTypes::class.java.declaredFields
+            .filter { Modifier.isStatic(it.modifiers) && it.type == Int::class.javaPrimitiveType }
+            .map { it.get(null) as Int }
+        assertTrue("a message number is outside the range of the sweeps: $numbers", numbers.all { it in 0..99 })
+        val lookedAt = mapOf(
+            SessionHandlerMessageTypes.STATUS_MESSAGE to listOf(
+                "case_f5a5bbe2e4e9_statusMessageReadyActivatesTheReportingThatTheServiceAccessInformationConfiguresAndNothingElse",
+                "case_f5a5bbe2e4e9_statusMessageReadyStartsNoReportingWhereTheServiceAccessInformationDoesNotCallForIt",
+                "case_f5a5bbe2e4e9_aSecondReadyAndEveryOtherPlaybackStateChangeNothingOfTheConsumptionReporting",
+                "case_f5a5bbe2e4e9_statusMessageEndedStopsTheReportingOfTheSessionAndChangesNothingElseOfIt"
+            ),
+            SessionHandlerMessageTypes.CONSUMPTION_REPORT to listOf("case_f5a5bbe2e4e9_consumptionReportIsSubmittedWhereTheReportingRunsAndStartsNothingWhereItDoesNot"),
+            SessionHandlerMessageTypes.GET_CONSUMPTION_REPORTING_STATUS to listOf("case_f5a5bbe2e4e9_onlyTheStatusRequestIsAnsweredAndItChangesNothing"),
+            SessionHandlerMessageTypes.SET_CONSUMPTION_REPORTING_PREFERENCES to listOf("case_f5a5bbe2e4e9_setConsumptionReportingPreferencesIsNotInTheClauseItIsTheConsentOfTheUserAndItOnlyHoldsReportsBack")
+        )
+        for ((number, names) in lookedAt) for (name in names) {
+            assertTrue("message $number: no test $name", javaClass.methods.any { it.name == name && it.getAnnotation(Test::class.java) != null })
+        }
+        val sessionMethods = sessionMessages - SessionHandlerMessageTypes.STATUS_MESSAGE
+        assertEquals(leftOut, sessionMethods + lookedAt.keys)
+        assertTrue(sessionMethods.all { it in numbers })
+        assertTrue(lookedAt.keys.all { it in numbers })
     }
 }
