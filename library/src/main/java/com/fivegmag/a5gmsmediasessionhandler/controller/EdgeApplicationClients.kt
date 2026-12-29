@@ -1,6 +1,7 @@
 package com.fivegmag.a5gmsmediasessionhandler.controller
 
 import android.os.Messenger
+import android.util.Log
 import com.fivegmag.a5gmscommonlibrary.helpers.AcrActions
 import com.fivegmag.a5gmscommonlibrary.helpers.EecServices
 import com.fivegmag.a5gmscommonlibrary.helpers.UeIdTypes
@@ -13,6 +14,7 @@ import com.google.gson.JsonParser
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /** The output of an operation of the EDGE-5 API: the successful response, or the failure response with its cause (the information flows of clause 8.14.3 of TS 23.558) */
 sealed class EdgeAcOutcome<out T> {
@@ -93,8 +95,16 @@ data class ServicesSubscription(
     val notificationDetails: Messenger
 )
 
-/** The EEC services notification (table 8.14.3.14-1) about EAS discovery: the subscription ID and the EAS profiles with their lifetimes, as a JSON array */
-data class ServicesNotification(val subscriptionId: String, val notificationDetails: Messenger, val easProfiles: String)
+/**
+ * The EEC services notification (table 8.14.3.14-1): the subscription ID and the EAS profiles with their lifetimes, as a JSON array, of the service that the
+ * notification relates to: EAS discovery or EAS dynamic information
+ */
+data class ServicesNotification(
+    val subscriptionId: String,
+    val notificationDetails: Messenger,
+    val easProfiles: String,
+    val service: String = EecServices.EAS_DISCOVERY
+)
 
 /** What the EEC holds for an AC registration: the information of the request, parsed */
 data class AcRegistration(
@@ -128,12 +138,14 @@ class EdgeApplicationClients(private val edge: EdgeController) {
         /** The EEC services that this EEC handles: EAS discovery. The EAS dynamic information and the ACR need the EDGE-1 operations that this EEC does not have */
         val SUPPORTED_SERVICES = listOf(EecServices.EAS_DISCOVERY)
         private val KNOWN_SERVICES = setOf(EecServices.EAS_DISCOVERY, EecServices.EAS_DYNAMIC_INFORMATION, EecServices.ACR)
+        private const val TAG = "5GMS-EdgeApplicationClients"
         private const val AC_PROFILE_INVALID = "The AC profile is missing, is not a JSON object or has no acId"
         private const val EAS_CHARACTERISTICS_INVALID = "The EAS characteristics are not a JSON array of objects with at least one element"
     }
 
     private val registrations = ConcurrentHashMap<String, AcRegistration>()
     private val subscriptions = ConcurrentHashMap<String, ServicesSubscription>()
+    private val watches = ConcurrentHashMap<String, List<EesWatch>>()
     private val sequence = AtomicLong()
 
     /** The registration of the client with this identifier, or null when there is none or when another client made it */
@@ -214,27 +226,32 @@ class EdgeApplicationClients(private val edge: EdgeController) {
     private fun registeredFor(owner: Int, acId: String): AcRegistration? =
         registrations.values.filter { it.owner == owner && it.acProfile.get("acId").asString == acId }.maxByOrNull { it.sequence }
 
+    /** The EAS discovery filter (EasDiscoveryFilter) of an AC profile and EAS characteristics: the AC characteristics without the preferred ECSP list, which only the ECS gets */
+    private fun discoveryFilter(profile: JsonObject, characteristics: JsonArray?) = JsonObject().apply {
+        add("acChars", JsonArray().apply {
+            add(JsonObject().apply {
+                add("acProf", JsonObject().apply { profile.entrySet().filter { it.key != "prefEcsps" }.forEach { add(it.key, it.value) } })
+            })
+        })
+        characteristics?.let { add("easChars", it) }
+    }
+
+    /** The EAS profiles with their lifetimes (the information elements of the lists of tables 8.14.3.9-1 and 8.14.3.14-1) of the DiscoveredEas objects of a server, as a JSON array */
+    private fun profilesOf(found: List<JsonObject>): String = JsonArray().apply {
+        found.forEach { eas ->
+            add(JsonObject().apply {
+                add("eas", eas.get("eas"))
+                eas.get("lifeTime")?.let { add("lifeTime", it) }
+            })
+        }
+    }.toString()
+
     /** The EAS discovery for an AC profile and EAS characteristics: the ECS of the registration of the AC, if there is one, then the servers; the JSON array of the response */
     private fun discover(profile: JsonObject, characteristics: JsonArray?, registered: AcRegistration?): EdgeAcOutcome<String> {
-        val filter = JsonObject().apply {
-            add("acChars", JsonArray().apply {
-                add(JsonObject().apply {
-                    add("acProf", JsonObject().apply { profile.entrySet().filter { it.key != "prefEcsps" }.forEach { add(it.key, it.value) } })
-                })
-            })
-            characteristics?.let { add("easChars", it) }
-        }
         val ecsRoots = registered?.ecsInformation.orEmpty().map { apiRootOf(it) }
-        return when (val found = edge.discoverEasFor(ecsRoots, profile, filter)) {
+        return when (val found = edge.discoverEasFor(ecsRoots, profile, discoveryFilter(profile, characteristics))) {
             is EdgeAcOutcome.Failure -> found
-            is EdgeAcOutcome.Success -> EdgeAcOutcome.Success(JsonArray().apply {
-                found.value.forEach { eas ->
-                    add(JsonObject().apply {
-                        add("eas", eas.get("eas"))
-                        eas.get("lifeTime")?.let { add("lifeTime", it) }
-                    })
-                }
-            }.toString())
+            is EdgeAcOutcome.Success -> EdgeAcOutcome.Success(profilesOf(found.value))
         }
     }
 
@@ -294,6 +311,7 @@ class EdgeApplicationClients(private val edge: EdgeController) {
             confirmedServices = confirmed,
             notificationDetails = notificationDetails ?: subscription.notificationDetails
         )
+        endWatches(id)
         return EdgeAcOutcome.Success(ServicesSubscriptionUpdateResponse(confirmed))
     }
 
@@ -306,6 +324,7 @@ class EdgeApplicationClients(private val edge: EdgeController) {
         val id = subscriptionId?.takeIf { it.isNotBlank() } ?: return EdgeAcOutcome.Failure("The subscription ID of the subscription is missing")
         subscriptionOf(owner, id) ?: return EdgeAcOutcome.Failure("The EEC services subscription $id does not exist")
         subscriptions.remove(id)
+        endWatches(id)
         return EdgeAcOutcome.Success(Unit)
     }
 
@@ -375,6 +394,58 @@ class EdgeApplicationClients(private val edge: EdgeController) {
         return ServicesNotification(subscription.id, subscription.notificationDetails, found.value)
     }
 
+    /**
+     * The rest of step 4 of clause 8.14.2.5.2: the EEC follows the services of the subscription at the Edge Enabler Server, which tells when an event occurs
+     * (clause 8.5.2.3 of TS 23.558). For the EAS discovery service it subscribes at the server for the change of the EAS availability, with the AC profile
+     * and the EAS characteristics of the subscription; a notification of the server becomes the EEC services notification (clause 8.14.2.5.3), which [deliver]
+     * gets, with the EAS profiles of the notification. What an earlier call made for the subscription is ended first, so a subscription that was updated starts
+     * from its present state. Blocks on the network. A subscription that does not exist (any more) is not followed.
+     */
+    fun follow(subscriptionId: String, deliver: (ServicesNotification) -> Unit) {
+        val subscription = subscriptions[subscriptionId] ?: return
+        endWatches(subscriptionId)
+        val registered = registeredFor(subscription.owner, subscription.acProfile.get("acId").asString)
+        val ecsRoots = registered?.ecsInformation.orEmpty().map { apiRootOf(it) }
+        val started = ArrayList<EesWatch>()
+        for (service in subscription.confirmedServices) {
+            if (service != EecServices.EAS_DISCOVERY) continue
+            val watch = AtomicReference<EesWatch?>()
+            val outcome = edge.watchEas(
+                ecsRoots, subscription.acProfile, EasDiscoveryEvent.EAS_AVAILABILITY_CHANGE, discoveryFilter(subscription.acProfile, subscription.easCharacteristics)
+            ) { event -> onEesNotification(subscriptionId, service, watch.get(), event, deliver) }
+            if (outcome is EdgeAcOutcome.Success) {
+                watch.set(outcome.value)
+                started.add(outcome.value)
+            } else {
+                Log.w(TAG, "The service $service of the subscription $subscriptionId is not followed: " + (outcome as EdgeAcOutcome.Failure).cause)
+            }
+        }
+        synchronized(watches) {
+            // the AC may have unsubscribed while the servers were asked
+            if (subscriptions[subscriptionId] == null) {
+                started.forEach { closeInBackground(it) }
+            } else {
+                watches[subscriptionId] = started
+            }
+        }
+    }
+
+    /** A notification of the Edge Enabler Server: the EAS discovery notification (EasDiscoveryNotification of TS 24.558) becomes the EEC services notification */
+    private fun onEesNotification(subscriptionId: String, service: String, watch: EesWatch?, event: JsonObject, deliver: (ServicesNotification) -> Unit) {
+        val subscription = subscriptions[subscriptionId] ?: return
+        val named = event.get("subId")?.takeIf { it.isJsonPrimitive }?.asString
+        if (watch != null && named != watch.subscriptionId) return
+        val found = event.get("discoveredEas")?.takeIf { it.isJsonArray }?.asJsonArray?.filter { it.isJsonObject }?.map { it.asJsonObject }.orEmpty()
+        if (found.isEmpty()) return
+        deliver(ServicesNotification(subscription.id, subscription.notificationDetails, profilesOf(found), service))
+    }
+
+    private fun endWatches(subscriptionId: String) {
+        synchronized(watches) { watches.remove(subscriptionId) }?.forEach { closeInBackground(it) }
+    }
+
+    private fun closeInBackground(watch: EesWatch) = edge.background(Runnable { watch.close() })
+
     /** The apiRoot of an ECS from its ECS address (a URI, an FQDN or an IP address): a URI as it is, otherwise the address with the https scheme */
     private fun apiRootOf(ecs: EcsConfigurationInformation): String {
         val address = ecs.ecsAddress.trim()
@@ -388,7 +459,9 @@ class EdgeApplicationClients(private val edge: EdgeController) {
     /** A client that unregisters from the Media Session Handler leaves no AC registration and no subscription behind */
     fun unregisterClient(owner: Int) {
         registrations.values.removeAll { it.owner == owner }
-        subscriptions.values.removeAll { it.owner == owner }
+        val ended = subscriptions.values.filter { it.owner == owner }.map { it.id }
+        ended.forEach { subscriptions.remove(it) }
+        ended.forEach { endWatches(it) }
     }
 
     /** The information elements of a request, validated: the AC profile and the EAS characteristics parsed (null for one that the request does not carry) */
@@ -408,7 +481,9 @@ class EdgeApplicationClients(private val edge: EdgeController) {
 
     fun reset() {
         registrations.clear()
+        val ended = subscriptions.keys.toList()
         subscriptions.clear()
+        ended.forEach { endWatches(it) }
     }
 
     private fun credentialsFailure(credentials: String?): String? =

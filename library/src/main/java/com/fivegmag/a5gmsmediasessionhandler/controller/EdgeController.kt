@@ -14,6 +14,38 @@ import java.util.concurrent.Executors
 data class EdgeSelection(val eas: DiscoveredEas, val candidates: List<DiscoveredEas>, val eesApiRoot: String, val registration: EecRegistration?)
 
 /**
+ * What the EEC holds at an Edge Enabler Server for one service of an EEC services subscription of an Application Client: the EEC registration where the
+ * server wanted one, the EAS discovery subscription (clause 8.5.2.3.2 of TS 23.558) and the channel that its notifications arrive on. [close] ends the
+ * channel, the subscription and the registration again (the calls to the server block, so it belongs on a background thread).
+ */
+class EesWatch internal constructor(
+    val eesApiRoot: String,
+    val subscription: EasDiscoverySubscriptionResource,
+    val registration: EecRegistration?,
+    private val channel: NotificationChannel,
+    private val eec: EdgeEnablerClient
+) {
+    /** The identifier of the subscription at the server, which its notifications name (subId): the last element of the URL of the resource */
+    val subscriptionId: String get() = subscription.url.trimEnd('/').substringAfterLast('/')
+
+    fun close() {
+        channel.close()
+        try {
+            eec.unsubscribe(subscription.url)
+        } catch (e: Exception) {
+            Log.w(EdgeController.TAG, "The EAS discovery subscription ${subscription.url} was not removed: " + e.message)
+        }
+        if (registration != null) {
+            try {
+                eec.deregister(registration.url)
+            } catch (e: Exception) {
+                Log.w(EdgeController.TAG, "The registration of the EEC at $eesApiRoot was not removed: " + e.message)
+            }
+        }
+    }
+}
+
+/**
  * The client-driven management of edge processing in the Media Session Handler (clause 8.1 of TS 26.501): for a media delivery session whose
  * Service Access Information carries a Client Edge Resources Configuration it determines the eligibility (step 11), asks the Edge Configuration
  * Server for the Edge Enabler Servers (step 13), registers with the Edge Enabler Server (step 14), asks it for the EAS instances that match the
@@ -46,6 +78,8 @@ class EdgeController(private var httpClient: OkHttpClient = OkHttpClient()) {
         httpClient = httpClient.newBuilder().callTimeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS).build()
         ecsApiRoot = properties.getProperty("edgeConfigurationServer")?.trim()
         properties.getProperty("edgeEecId")?.trim()?.takeIf { it.isNotEmpty() }?.let { eecId = it }
+        properties.getProperty("edgeNotificationDuplicateInterval")?.toLongOrNull()?.takeIf { it > 0 }?.let { notificationDuplicateWindowMillis = it * 1000L }
+        properties.getProperty("edgeNotificationPingInterval")?.toLongOrNull()?.takeIf { it > 0 }?.let { notificationPingIntervalMillis = it * 1000L }
         flows = { context()?.let { AndroidFlowEndpoints(it) } }
         currentCell = { context()?.let { LocationFilter.currentCell(it) } }
         val maxAgeMs = (properties.getProperty("locationMaxAgeSeconds")?.toLongOrNull() ?: 300L) * 1000L
@@ -68,6 +102,14 @@ class EdgeController(private var httpClient: OkHttpClient = OkHttpClient()) {
 
     /** Whether the application of the client asked for edge resources; the criteria of a configuration with appRequest ask for it */
     var applicationRequested: (Int) -> Boolean = { false }
+
+    /**
+     * The numbers of the notification channel (the WebSocket of the EAS discovery subscription): how long a sequence number of a notification counts as the
+     * one of a duplicate, and the interval of the PING frames. No clause gives them (clause 5.2.5.4 of TS 29.122 says "configurable time interval" for the
+     * first and "periodic" for the second); the device sets them with edgeNotificationDuplicateInterval and edgeNotificationPingInterval, in seconds.
+     */
+    var notificationDuplicateWindowMillis: Long = EdgeEnablerClient.DEFAULT_DUPLICATE_WINDOW_MILLIS
+    var notificationPingIntervalMillis: Long = EdgeEnablerClient.DEFAULT_PING_INTERVAL_MILLIS
 
     /** Where the calls run that must not block the caller (the removal of a registration at the end of a media delivery session) */
     var background: (Runnable) -> Unit = { task -> worker.execute(task) }
@@ -172,6 +214,81 @@ class EdgeController(private var httpClient: OkHttpClient = OkHttpClient()) {
                 ueId.get("easId")?.takeIf { it.isJsonPrimitive }?.asString in easIds &&
                     listOf("edgeUeId", "afSpecUeId").count { ueId.get(it)?.isJsonPrimitive == true } == 1
             }
+        }
+    }
+
+    /**
+     * The EAS discovery subscription for an Application Client (clause 8.5.2.3.2 of TS 23.558, the subscribe-notify model; clause 8.14.2.5.2, step 4): the EEC
+     * asks the Edge Configuration Server for an Edge Enabler Server (the first of [ecsApiRoots] that gives one, the one of the device without any) with the AC
+     * profile, registers with it where the Edge Configuration Server says so (with the AC profile), subscribes there for [event] with [filter], and opens the
+     * channel that the notifications arrive on; [onNotification] gets the content of each notification. The server that wants the EEC registered after all
+     * (REGISTRATION_REQUIRED) gets the registration before the request is sent again, and a server that cannot be subscribed at leaves the next to be tried;
+     * what was made at it is ended again. The registration and the subscription last until [EesWatch.close]. Blocks on the network.
+     */
+    fun watchEas(
+        ecsApiRoots: List<String>,
+        acProfile: JsonObject,
+        event: EasDiscoveryEvent,
+        filter: JsonObject?,
+        onNotification: (JsonObject) -> Unit
+    ): EdgeAcOutcome<EesWatch> {
+        val roots = ecsApiRoots.filter { it.isNotBlank() }.ifEmpty { listOfNotNull(ecsApiRoot?.takeIf { it.isNotBlank() }) }
+        if (roots.isEmpty()) return EdgeAcOutcome.Failure("No Edge Configuration Server is configured")
+        val eec = EdgeEnablerClient(httpClient, eecId)
+        var reason = "The Edge Configuration Server gave no Edge Enabler Server"
+        for (ecs in roots) {
+            val servers = try {
+                eec.requestServiceProvisioning(ecs, listOf(acProfile))
+            } catch (e: Exception) {
+                reason = e.message ?: reason
+                continue
+            }
+            for (ees in servers) {
+                val root = ees.endPt?.apiRoot() ?: continue
+                try {
+                    return EdgeAcOutcome.Success(watchAt(eec, root, ees.eecRegConf, acProfile, event, filter, onNotification))
+                } catch (e: Exception) {
+                    reason = e.message ?: reason
+                }
+            }
+        }
+        return EdgeAcOutcome.Failure(reason)
+    }
+
+    private fun watchAt(
+        eec: EdgeEnablerClient,
+        eesApiRoot: String,
+        registrationConfigured: Boolean,
+        acProfile: JsonObject,
+        event: EasDiscoveryEvent,
+        filter: JsonObject?,
+        onNotification: (JsonObject) -> Unit
+    ): EesWatch {
+        var registration: EecRegistration? = null
+        try {
+            if (registrationConfigured) registration = eec.register(eesApiRoot, listOf(acProfile))
+            val subscription = try {
+                eec.subscribeEasDiscovery(eesApiRoot, event, filter)
+            } catch (e: EdgeProtocolException) {
+                // the Edge Enabler Server wants the EEC registered before it answers (the cause REGISTRATION_REQUIRED of TS 24.558)
+                if (e.status != 403 || e.problemCause != "REGISTRATION_REQUIRED" || registration != null) throw e
+                registration = eec.register(eesApiRoot, listOf(acProfile))
+                eec.subscribeEasDiscovery(eesApiRoot, event, filter)
+            }
+            val channel = try {
+                eec.openNotificationChannel(subscription.websocketUri, notificationDuplicateWindowMillis, notificationPingIntervalMillis, onNotification)
+            } catch (e: Exception) {
+                try {
+                    eec.unsubscribe(subscription.url)
+                } catch (ignored: Exception) {
+                }
+                throw e
+            }
+            return EesWatch(eesApiRoot, subscription, registration, channel, eec)
+        } catch (e: Exception) {
+            Log.w(TAG, "The Edge Enabler Server $eesApiRoot gave no EAS discovery subscription: " + e.message)
+            release(eesApiRoot, registration, eec)
+            throw e
         }
     }
 

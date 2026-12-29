@@ -219,22 +219,26 @@ class EdgeApplicationClientController(
         reply(EdgeApplicationClientMessageTypes.SERVICES_UNSUBSCRIBE_REPLY, answer, replyTo(msg, clientId))
     }
 
-    /** Step 4 of the subscription procedures: the services run on a thread of their own, and what they find is notified */
+    /**
+     * Step 4 of the subscription procedures: the services run on a thread of their own, and what they find is notified; then the EEC follows the
+     * services at the Edge Enabler Server, and each event that it tells is notified as well (the EEC services notification, clause 8.14.4.5.2)
+     */
     private fun executeServices(subscriptionId: String) {
         background(Runnable {
             try {
-                clients.execute(subscriptionId)?.let { notification ->
-                    reply(
-                        EdgeApplicationClientMessageTypes.SERVICES_NOTIFY,
-                        mapOf(Keys.SUBSCRIPTION_ID to notification.subscriptionId, Keys.EAS_PROFILES to notification.easProfiles),
-                        notification.notificationDetails
-                    )
-                }
+                clients.execute(subscriptionId)?.let { notifyAc(it) }
+                clients.follow(subscriptionId) { notifyAc(it) }
             } catch (e: Exception) {
                 Log.w(TAG, "The EEC services of the subscription $subscriptionId failed: " + e.message)
             }
         })
     }
+
+    private fun notifyAc(notification: ServicesNotification) = reply(
+        EdgeApplicationClientMessageTypes.SERVICES_NOTIFY,
+        mapOf(Keys.SUBSCRIPTION_ID to notification.subscriptionId, Keys.EAS_PROFILES to notification.easProfiles),
+        notification.notificationDetails
+    )
 
     private fun failure(cause: String) = mapOf<String, Any?>(SessionHandlerBundleKeys.SUCCEEDED to false, Keys.CAUSE to cause)
 
