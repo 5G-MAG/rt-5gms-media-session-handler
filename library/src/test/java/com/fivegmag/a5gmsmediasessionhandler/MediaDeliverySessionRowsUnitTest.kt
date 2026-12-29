@@ -301,6 +301,38 @@ class MediaDeliverySessionRowsUnitTest {
         assertEquals(mpd.locator, activated.values[Keys.MEDIA_ENTRY_POINT_URL])
     }
 
+    // Clause 12.2.1: the Media Session Handler "is invoked for a media session once a media player in the 5GMSd streaming client is activated with an MPD URL of media MIME
+    // type" application/dash+xml. The application that activates its player with an MPD URL invokes the Media Session Handler with that URL (createMediaDeliverySession()):
+    // the media session starts (the state is ACTIVE, SESSION_HANDLING_ACTIVATED is sent) and the Media Entry Point that the Media Access Function is given is that URL with the
+    // media type application/dash+xml, which the method does not carry and the Media Session Handler takes from the name of the resource (the extension, whatever its case,
+    // before any query); the MPD is read from the Media AS as a DASH manifest. The clause leaves the initiation for other media types for further study, so the URL of an HLS
+    // playlist is only the contrast that shows the media type is derived from the name: it is not given the DASH media type and its content is not read as an MPD
+    @Test
+    fun case_f14b304d239d_anMpdUrlInvokesTheMediaSessionHandlerForAMediaSessionWithTheMediaTypeOfDash() {
+        serve()
+        for (url in listOf(mpd.locator, "${af.apiRoot}/sai/UPPER.MPD?token=1")) {
+            sent.clear()
+            val reply = create(url)
+            assertEquals(url, true, reply.values["succeeded"])
+            assertEquals(url, SessionHandlingStates.ACTIVE, reply.values[Keys.SESSION_HANDLING_STATE])
+            val entry = playback()!!.entryPoints.single()
+            assertEquals(url, entry.locator)
+            assertEquals(url, "application/dash+xml", entry.contentType)
+            assertEquals(url, identifierOf(reply), playback()!!.mediaDeliverySessionIdentifier)
+            assertEquals(url, sent.single { it.event == SessionHandlerEvents.Notification.SESSION_HANDLING_ACTIVATED }.values[Keys.MEDIA_ENTRY_POINT_URL])
+        }
+        val manifests = af.requests.filter { it.method == "GET" && it.path.substringAfterLast('/').lowercase() in setOf("manifest.mpd", "upper.mpd") }.map { it.path }
+        assertEquals(listOf("/sai/manifest.mpd", "/sai/UPPER.MPD"), manifests)
+        af.requests.clear()
+        val playlist = "${af.apiRoot}/sai/live.m3u8"
+        val hls = create(playlist)
+        assertEquals(true, hls.values["succeeded"])
+        val hlsEntry = playback()!!.entryPoints.single()
+        assertEquals(playlist, hlsEntry.locator)
+        assertNotEquals("application/dash+xml", hlsEntry.contentType)
+        assertTrue(af.requests.none { it.path == "/sai/live.m3u8" })
+    }
+
     // TS 26.510 clause 5.4.2.1: "If it does not already have a fresh copy cached, the Media Session Handler shall attempt to acquire full Service Access Information for the
     // specified external service identifier from the Media AF using the operation defined in clause 5.3.2.3 and, if successful, shall return the media delivery session
     // identifier to the invoker of the API method". The first session of a service has no copy: the Media AF is asked. The copy that it leaves is fresh (max-age), so the next
