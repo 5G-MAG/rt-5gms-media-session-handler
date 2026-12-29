@@ -1,5 +1,6 @@
 package com.fivegmag.a5gmsmediasessionhandler.controller
 
+import android.util.Log
 import com.fivegmag.a5gmscommonlibrary.models.EasDiscoveryTemplate
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
@@ -9,7 +10,12 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
 import java.net.URI
+import java.util.concurrent.TimeUnit
 
 /**
  * The endpoint of an Edge Enabler Server or of an Edge Application Server (EndPoint, the data type of TS 29.558): one of uri, fqdn and addresses.
@@ -39,6 +45,26 @@ data class DiscoveredEas(val easId: String?, val endPt: EdgeEndpoint?, val provI
 /** The registration of the EEC at an Edge Enabler Server: the URL of the resource (the Location of the answer) and the context identifier that the server assigned */
 data class EecRegistration(val url: String, val eecContextId: String?)
 
+/**
+ * The events of an EAS discovery subscription at an Edge Enabler Server (EASDiscEventIDs of TS 24.558, clause 6.3.5.3.3), each with the attribute of the
+ * EasDiscoverySubscription that holds its filter: the EAS discovery filter for the EAS availability change, the EAS dynamic information filter for the
+ * change of the dynamic information
+ */
+enum class EasDiscoveryEvent(val wire: String, val filterAttribute: String) {
+    EAS_AVAILABILITY_CHANGE("EAS_AVAILABILITY_CHANGE", "easDiscoveryFilter"),
+    EAS_DYNAMIC_INFO_CHANGE("EAS_DYNAMIC_INFO_CHANGE", "easDynInfoFilter")
+}
+
+/** An EAS discovery subscription at an Edge Enabler Server: the URL of the resource (the Location of the answer), the WebSocket URI that the notifications arrive on, and the expiration time that the server gave */
+data class EasDiscoverySubscriptionResource(val url: String, val websocketUri: String, val expirationTime: String?)
+
+/** The channel that the notifications of a subscription arrive on: a WebSocket that the EEC opened (clause 5.2.5.4 of TS 29.122) */
+class NotificationChannel internal constructor(private val socket: WebSocket) {
+    fun close() {
+        socket.close(1000, null)
+    }
+}
+
 /** A refusal or a failure of an Edge Configuration Server or Edge Enabler Server: the status code and the cause of the ProblemDetails, if there is one */
 class EdgeProtocolException(val status: Int, val problemCause: String?, message: String) : Exception(message)
 
@@ -54,8 +80,14 @@ class EdgeProtocolException(val status: Int, val problemCause: String?, message:
  *   Location header; removed with DELETE on that URL (clause 5.2.2.4);
  * - Eees_EASDiscovery_EasDiscRequest (clause 5.3.2.2): POST to {apiRoot}/eees-easdiscovery/v1/eas-profiles/request-discovery with the EasDiscoveryReq
  *   (the requestor is the EEC, the filter the EAS characteristics of the discovery template), answered with 200 and the EasDiscoveryResp;
- * - Eees_UEIdentifier_Get (clause 5.4.2.2 of TS 29.558): POST to {apiRoot}/eees-ueidentifier/v1/get with the UserInfo, answered with 200 and the UeIdInfo.
- * Calls block, so they belong on a background thread. Authorization of the EEC (TS 33.558) and the optional features of the APIs are not used.
+ * - Eees_UEIdentifier_Get (clause 5.4.2.2 of TS 29.558): POST to {apiRoot}/eees-ueidentifier/v1/get with the UserInfo, answered with 200 and the UeIdInfo;
+ * - Eees_EASDiscovery_Subscribe, _UpdateSubscription and _Unsubscribe (clauses 5.3.2.3, 5.3.2.5 and 5.3.2.6 of TS 24.558): POST to {apiRoot}/eees-easdiscovery/v1/subscriptions
+ *   with the EasDiscoverySubscription, answered with 201 (the resource in the Location header); PATCH of the resource with the merge patch of the
+ *   EasDiscoverySubscriptionPatch; DELETE of the resource. The EEC cannot be reached by an HTTP request of the server, so it asks for the delivery of the
+ *   notifications (Eees_EASDiscovery_Notify) over a WebSocket (the feature Notification_websocket, clause 6.3.7 of TS 24.558 and clause 5.2.5.4 of
+ *   TS 29.122), which [openNotificationChannel] opens.
+ * Calls block, so they belong on a background thread. Authorization of the EEC (TS 33.558) and the optional features of the APIs are not used, except the
+ * two features of the notification delivery over WebSocket.
  */
 class EdgeEnablerClient(private val http: OkHttpClient, private val eecId: String) {
     private val jsonType = "application/json".toMediaType()
@@ -164,6 +196,119 @@ class EdgeEnablerClient(private val http: OkHttpClient, private val eecId: Strin
         return answer.json.arrayOf("ueIds").map { it.asJsonObject }
     }
 
+    /**
+     * EDGE-1, Eees_EASDiscovery_Subscribe: the subscription for [event], with [filter] (the JSON of EasDiscoveryFilter for the EAS availability change, the one of
+     * EasDynamicInfoFilter for the change of the dynamic information; none for no filter). The request names the features Notification_test_event and
+     * Notification_websocket (supported features 1 and 2, "3"), asks for the test notification and for a WebSocket URI, and has no notification destination: a
+     * server that gives no WebSocket URI cannot deliver the notifications to the EEC, so the subscription is removed again and the call fails.
+     */
+    fun subscribeEasDiscovery(eesApiRoot: String, event: EasDiscoveryEvent, filter: JsonObject?): EasDiscoverySubscriptionResource {
+        val root = eesApiRoot.trimEnd('/')
+        val body = JsonObject().apply {
+            addProperty("eecId", eecId)
+            addProperty("easEventType", event.wire)
+            filter?.let { add(event.filterAttribute, it) }
+            addProperty("suppFeat", NOTIFICATION_FEATURES)
+            addProperty("requestTestNotification", true)
+            add("websockNotifConfig", JsonObject().apply { addProperty("requestWebsocketUri", true) })
+        }
+        val answer = call(post("$root/eees-easdiscovery/v1/subscriptions", body), "EAS discovery subscription")
+            ?: throw EdgeProtocolException(204, null, "The EAS discovery subscription was answered without a subscription")
+        val location = answer.location
+            ?: throw EdgeProtocolException(answer.status, null, "The EAS discovery subscription was answered without a Location")
+        val url = URI("$root/").resolve(location).toString()
+        val websocketUri = answer.json.get("websockNotifConfig")?.takeIf { it.isJsonObject }?.asJsonObject?.get("websocketUri")
+            ?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() }
+        if (websocketUri == null) {
+            try {
+                unsubscribe(url)
+            } catch (e: Exception) {
+                Log.w(TAG, "The EAS discovery subscription $url without a WebSocket URI was not removed: " + e.message)
+            }
+            throw EdgeProtocolException(answer.status, null, "The Edge Enabler Server gave no WebSocket URI for the notifications of the subscription")
+        }
+        return EasDiscoverySubscriptionResource(url, websocketUri, answer.json.get("expTime")?.takeIf { it.isJsonPrimitive }?.asString)
+    }
+
+    /** EDGE-1, Eees_EASDiscovery_UpdateSubscription: the PATCH of the subscription resource with the proposed expiration time (a JSON merge patch) */
+    fun renewSubscription(subscriptionUrl: String, expirationTime: String) {
+        val patch = JsonObject().apply { addProperty("expTime", expirationTime) }
+        call(
+            Request.Builder().url(subscriptionUrl).patch(patch.toString().toByteArray(Charsets.UTF_8).toRequestBody("application/merge-patch+json".toMediaType()))
+                .header("Accept", "application/json").build(),
+            "EAS discovery subscription update"
+        )
+    }
+
+    /** EDGE-1, Eees_EASDiscovery_Unsubscribe: the DELETE of the subscription resource */
+    fun unsubscribe(subscriptionUrl: String) {
+        call(Request.Builder().url(subscriptionUrl).delete().build(), "EAS discovery unsubscribe")
+    }
+
+    /**
+     * The WebSocket that the notifications of a subscription arrive on (clause 5.2.5.4 of TS 29.122). The server sends each notification in a binary frame of
+     * the sequence number ("3GPP-WS-Notif-Seq: " and a decimal number, CRLF), the HTTP headers, an empty line and the content; the EEC answers with a binary
+     * frame of the same sequence number, the status code and message (204 No Content, or 400 Bad Request for content that is not a JSON object) and an
+     * empty line. A frame without a sequence number is dropped. A notification that arrives again with a sequence number within [duplicateWindowMillis]
+     * is a duplicate: it is answered and not passed on again. The test notification (the TestNotification, which has the link of the subscription) is
+     * answered and not passed on. [pingIntervalMillis] is the interval of the "PING" frames that keep the connection alive. [onNotification] gets the
+     * content of each other notification, the JSON object of the EasDiscoveryNotification. Both numbers are configuration of the device, no clause gives them.
+     */
+    fun openNotificationChannel(
+        websocketUri: String,
+        duplicateWindowMillis: Long = DEFAULT_DUPLICATE_WINDOW_MILLIS,
+        pingIntervalMillis: Long = DEFAULT_PING_INTERVAL_MILLIS,
+        onNotification: (JsonObject) -> Unit
+    ): NotificationChannel {
+        val listener = object : WebSocketListener() {
+            private val answered = HashMap<String, Pair<Long, String>>()
+
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                val frame = NotificationFrame.parse(bytes.toByteArray()) ?: run {
+                    Log.w(TAG, "A frame of the notification channel has no sequence number and is dropped")
+                    return
+                }
+                val now = System.nanoTime() / 1_000_000
+                answered.entries.removeAll { now - it.value.first > duplicateWindowMillis }
+                val earlier = answered[frame.sequence]
+                val status = if (earlier != null) earlier.second else process(frame.content).also { answered[frame.sequence] = Pair(now, it) }
+                webSocket.send("3GPP-WS-Notif-Seq: ${frame.sequence}\r\n$status\r\n\r\n".toByteArray().toByteString())
+            }
+
+            private fun process(content: ByteArray): String {
+                val json: JsonObject? = try {
+                    JsonParser().parse(String(content, Charsets.UTF_8)).takeIf { it.isJsonObject }?.asJsonObject
+                } catch (ignored: Exception) {
+                    null
+                }
+                if (json == null) return "400 Bad Request"
+                // the test notification has the link of the subscription and nothing else (clause 5.2.1.2.9 of TS 29.122)
+                if (json.has("subscription") && !json.has("subId")) return "204 No Content"
+                try {
+                    onNotification(json)
+                } catch (e: Exception) {
+                    Log.w(TAG, "The notification was not handled: " + e.message)
+                }
+                return "204 No Content"
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: okhttp3.Response?) {
+                Log.w(TAG, "The notification channel failed: " + t.message)
+            }
+        }
+        val client = http.newBuilder().pingInterval(pingIntervalMillis, TimeUnit.MILLISECONDS).build()
+        return NotificationChannel(client.newWebSocket(Request.Builder().url(websocketUri).build(), listener))
+    }
+
+    companion object {
+        const val TAG = "5GMS-EdgeEnablerClient"
+
+        /** The supported features of the Eees_EASDiscovery API that the EEC names: 1, Notification_test_event, and 2, Notification_websocket (clause 5.2.2 of TS 29.571: the bitmask in hexadecimal) */
+        const val NOTIFICATION_FEATURES = "3"
+        const val DEFAULT_DUPLICATE_WINDOW_MILLIS = 60_000L
+        const val DEFAULT_PING_INTERVAL_MILLIS = 30_000L
+    }
+
     private class Answer(val status: Int, val json: JsonObject, val location: String?)
 
     private fun post(url: String, body: JsonObject): Request =
@@ -200,4 +345,35 @@ class EdgeEnablerClient(private val http: OkHttpClient, private val eecId: Strin
         ipv6Addrs = get("ipv6Addrs")?.takeIf { it.isJsonArray }?.asJsonArray?.map { it.asString },
         uri = get("uri")?.takeIf { it.isJsonPrimitive }?.asString
     )
+}
+
+/** A notification frame of the WebSocket (clause 5.2.5.4 of TS 29.122): the sequence number as it was written, and the content after the headers */
+internal class NotificationFrame(val sequence: String, val content: ByteArray) {
+    companion object {
+        private const val SEQUENCE_PREFIX = "3GPP-WS-Notif-Seq:"
+        private val SEPARATOR = "\r\n\r\n".toByteArray()
+
+        /** The frame, or null when it has no sequence number in decimal digits or no empty line after the headers */
+        fun parse(bytes: ByteArray): NotificationFrame? {
+            val end = indexOf(bytes, SEPARATOR)
+            if (end < 0) return null
+            val lines = String(bytes, 0, end, Charsets.UTF_8).split("\r\n")
+            val first = lines.first()
+            if (!first.startsWith(SEQUENCE_PREFIX, ignoreCase = true)) return null
+            val sequence = first.substring(SEQUENCE_PREFIX.length).trim()
+            if (sequence.isEmpty() || !sequence.all { it in '0'..'9' }) return null
+            val declared = lines.drop(1).firstOrNull { it.startsWith("Content-Length:", ignoreCase = true) }
+                ?.substringAfter(':')?.trim()?.toIntOrNull()
+            val start = end + SEPARATOR.size
+            val stop = if (declared != null && declared >= 0 && start + declared <= bytes.size) start + declared else bytes.size
+            return NotificationFrame(sequence, bytes.copyOfRange(start, stop))
+        }
+
+        private fun indexOf(bytes: ByteArray, pattern: ByteArray): Int {
+            for (i in 0..bytes.size - pattern.size) {
+                if (pattern.indices.all { bytes[i + it] == pattern[it] }) return i
+            }
+            return -1
+        }
+    }
 }

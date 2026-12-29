@@ -91,4 +91,6 @@ dependencies {
     testImplementation 'io.mockk:mockk:1.13.13'
     // the platform classes (Service, Binder, Looper) of the tests that bind to the service; the same version as the Media Stream Handler
     testImplementation 'org.robolectric:robolectric:4.14.1'
+    // the WebSocket peer of the notification channel of the EEC (a test double of the Edge Enabler Server)
+    testImplementation 'com.squareup.okhttp3:mockwebserver:4.12.0'
 }
