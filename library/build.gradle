@@ -34,6 +34,8 @@ android {
     testOptions {
         // the unit tests build objects of the platform (Messenger, Log) that do nothing there
         unitTests.returnDefaultValues = true
+        // the tests that run the platform classes of the service (Robolectric) read the merged assets and manifest of the library
+        unitTests.includeAndroidResources = true
     }
     publishing {
         singleVariant('release') {
@@ -87,4 +89,6 @@ dependencies {
 
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'io.mockk:mockk:1.13.13'
+    // the platform classes (Service, Binder, Looper) of the tests that bind to the service; the same version as the Media Stream Handler
+    testImplementation 'org.robolectric:robolectric:4.14.1'
 }
