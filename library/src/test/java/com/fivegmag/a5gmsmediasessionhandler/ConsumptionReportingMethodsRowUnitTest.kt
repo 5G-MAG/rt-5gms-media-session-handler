@@ -4,12 +4,15 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Message
 import android.os.Messenger
+import android.os.Parcelable
+import com.fivegmag.a5gmscommonlibrary.helpers.ContentTypes
 import com.fivegmag.a5gmscommonlibrary.helpers.PlayerStates
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerBundleKeys as Keys
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerEvents
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerMessageTypes
 import com.fivegmag.a5gmscommonlibrary.models.ClientConsumptionReportingConfiguration
 import com.fivegmag.a5gmscommonlibrary.models.ServiceAccessInformation
+import com.fivegmag.a5gmscommonlibrary.qoeMetricsReporting.QoeMetricsResponse
 import com.fivegmag.a5gmsmediasessionhandler.controller.ClientKey
 import com.fivegmag.a5gmsmediasessionhandler.models.ClientSessionData
 import com.fivegmag.a5gmsmediasessionhandler.models.ConsumptionReportingSessionData
@@ -68,9 +71,12 @@ import java.util.concurrent.CopyOnWriteArrayList
  * reporting configuration: the endpoint, the draw, the activity, the timers, the scheme, the last report; the configurations of the Service Access Information),
  * the notifications METRICS_REPORTING_ACTIVATED, METRICS_REPORTING_STOPPED and NEW_METRICS_REPORT, the requests to the Media Player (GET_QOE_METRICS_REPORT,
  * DESTROY_METRICS_COLLECTION_JOB, CMCD_CONFIGURATION_UPDATE and CMCD_LOCATION_UPDATE), the status reply and the reports that reach the Media AF. The messages left out are
- * those of the media delivery session (as above) and, for their own reasons, REPORT_QOE_METRICS (the report that the Media Stream Handler hands over),
- * METRIC_THRESHOLD_CROSSED (the notice of the Media Stream Handler that a metric crossed a threshold of a configuration, after which the report is requested as the
- * configuration says, which is the configuration at work and no command) and GET_METRICS_REPORTING_STATUS (the status request, looked at by its own test).
+ * those of the media delivery session (as above) and the four that concern the metrics reporting, each of which has tests of its own that show what the message may do and what
+ * it may not: STATUS_MESSAGE (the state READY activates the reporting that the Service Access Information configures, once; the state ENDED stops it; no other state does
+ * anything), METRIC_THRESHOLD_CROSSED (the notice of the Media Stream Handler that a metric crossed a threshold: it may ask for the report of a configuration that is at work and
+ * starts and stops nothing), REPORT_QOE_METRICS (the report that the Media Stream Handler hands over: submitted where the reporting of the configuration runs, reaching nobody
+ * where it does not) and GET_METRICS_REPORTING_STATUS (the status request of table 11.6.2-1). A last test checks that every message number that the sweep leaves out is one of the
+ * session methods or has such a test.
  */
 class ConsumptionReportingMethodsRowUnitTest {
     private val af = MediaAfDouble()
@@ -308,6 +314,48 @@ class ConsumptionReportingMethodsRowUnitTest {
         assertTrue("$label: the Media AF was reached", af.requests.isEmpty())
     }
 
+    /** The message of the Media Stream Handler that a metric of the configuration crossed a threshold (null: the message names no configuration) */
+    private fun thresholdBundle(configurationId: String?): Bundle {
+        val bundle = full()
+        every { bundle.getString(Keys.METRICS_REPORTING_CONFIGURATION_ID) } returns configurationId
+        return bundle
+    }
+
+    /** The message of the Media Stream Handler that hands over a QoE metrics report of a configuration */
+    private fun qoeReportBundle(configurationId: String, report: String = "<QoeReport/>"): Bundle {
+        val bundle = full()
+        every { bundle.getParcelable<Parcelable>("qoeMetricsResponse") } returns QoeMetricsResponse(report, configurationId)
+        return bundle
+    }
+
+    /** The Service Access Information of the session without a Client Metrics Reporting Configuration, or with the given ones (a JSON array), and the consumption reporting configuration */
+    private fun useMetricsConfigurations(configurationsJson: String?) {
+        val part = if (configurationsJson == null) "" else ""","clientMetricsReportingConfigurations":$configurationsJson"""
+        sessions[clientId]!!.serviceAccessInformationSessionData = ServiceAccessInformationSessionData(
+            serviceAccessInformation = Gson().fromJson(
+                """{"provisioningSessionId":"ps1","clientConsumptionReportingConfiguration":$configuration$part}""",
+                ServiceAccessInformation::class.java
+            )
+        )
+    }
+
+    /** No metrics reporting was started for the session: no record is drawn, active or has an endpoint or a timer, no notification or request to the Media Player, nothing at the Media AF */
+    private fun assertNoMetricsReportingStarted(label: String, entry: QoeMetricsReportingSessionDataEntry) {
+        assertFalse("$label: selected", entry.selected)
+        assertFalse("$label: active", entry.active)
+        assertNull("$label: timer", entry.reportingTimer)
+        assertNull("$label: single report timer", entry.singleReportTimer)
+        assertTrue("$label: events ${events.toList()}", events.none { it in metricsEvents })
+        assertTrue("$label: messages ${sentTypes.toList()}", sentTypes.none { it in metricsMessages })
+        assertTrue("$label: the Media AF was reached", af.requests.none { it.path.contains("metrics-reporting") })
+    }
+
+    private fun waitForEvent(event: String) {
+        val end = System.currentTimeMillis() + 10000
+        while (event !in events && System.currentTimeMillis() < end) Thread.sleep(20)
+        assertTrue("event $event was not sent: $events", event in events)
+    }
+
     /** What a sweep looks at for one kind of reporting: the messages it leaves out, the notifications and the messages to the Media Player that no message may cause, and what is held */
     private class Subject(
         val leftOut: Set<Int>,
@@ -338,6 +386,9 @@ class ConsumptionReportingMethodsRowUnitTest {
         val before = held()
         return { label -> assertUnchanged(label, before) }
     }
+
+    private fun metricsConfigurationJson(samplePercentage: Double) =
+        """[{"metricsReportingConfigurationId":"$metricsId","serverAddresses":["${af.baseUrl}"],"scheme":"urn:3GPP:ns:PSS:DASH:QM10","samplingPeriod":1000,"metrics":["BufferLevel"],"reportingInterval":5,"samplePercentage":$samplePercentage}]"""
 
     private fun metricsEntries() = sessions[clientId]!!.qoeMetricsReportingSessionData
 
@@ -730,5 +781,247 @@ class ConsumptionReportingMethodsRowUnitTest {
         assertEquals(leftOut, sessionMethods + lookedAt.keys)
         assertTrue(sessionMethods.all { it in numbers })
         assertTrue(lookedAt.keys.all { it in numbers })
+    }
+
+    // Clause 11.6.1 lists no method that controls the metrics reporting. The Media Player's status message with the state READY is not one: what the Media Session Handler does
+    // about the metrics reporting then is what the Service Access Information configures (the draw of the samplePercentage of each configuration, its endpoint, the activation and
+    // the timer of the reporting interval). The message carries no parameter of the reporting. It may activate the configured reporting of a session that has not started it, once
+    @Test
+    fun case_e65d42442019_statusMessageReadyActivatesTheMetricsReportingThatTheServiceAccessInformationConfiguresAndNothingElse() {
+        val entry = QoeMetricsReportingSessionDataEntry()
+        metricsEntries()[metricsId] = entry
+        val configurations = metricsConfigured()
+        assertNoMetricsReportingStarted("before", entry)
+        status(PlayerStates.READY)
+        waitForSent(SessionHandlerMessageTypes.GET_QOE_METRICS_REPORT)
+        // drawn by the samplePercentage of the configuration, active, with an endpoint that is one of its serverAddresses and the timer of its reporting interval
+        assertTrue(entry.drawn)
+        assertTrue(entry.selected)
+        assertTrue(entry.active)
+        assertNotNull(entry.api)
+        assertEquals(af.baseUrl, entry.reportingSelectedServerAddress)
+        assertNotNull(entry.reportingTimer)
+        assertEquals(listOf(SessionHandlerEvents.MetricsReporting.METRICS_REPORTING_ACTIVATED), events.filter { it in metricsEvents })
+        // the configurations are what the Service Access Information gave, no record was added, and the message reached nobody else
+        assertSame(configurations, metricsConfigured())
+        assertEquals(setOf(metricsId), metricsEntries().keys)
+        assertSame(entry, metricsEntries()[metricsId])
+        assertEquals(5L, metricsConfigured()!!.single().reportingInterval)
+        assertEquals(listOf(af.baseUrl), metricsConfigured()!!.single().serverAddresses)
+        assertTrue(af.requests.isEmpty())
+    }
+
+    // The same message starts nothing where the Service Access Information does not call for metrics reporting: with no configuration no record is made and nothing is started; for a
+    // configuration with a samplePercentage of 0 the client is drawn out, so it is not active, has no timer and is not asked for a report; for a configuration that has no record
+    // of the session (the playback request makes the records) the message makes none
+    @Test
+    fun case_e65d42442019_statusMessageReadyStartsNoMetricsReportingWhereTheServiceAccessInformationDoesNotCallForIt() {
+        useMetricsConfigurations(null)
+        status(PlayerStates.READY)
+        settle()
+        assertTrue(metricsEntries().isEmpty())
+        assertTrue(events.none { it in metricsEvents })
+        assertTrue(sentTypes.none { it in metricsMessages })
+        // a configuration that has no record
+        sessions[clientId]!!.initializedSession = false
+        useMetricsConfigurations(metricsConfigurationJson(100.0))
+        status(PlayerStates.READY)
+        settle()
+        assertTrue(metricsEntries().isEmpty())
+        assertTrue(events.none { it in metricsEvents })
+        assertTrue(sentTypes.none { it in metricsMessages })
+        // a samplePercentage of 0
+        sessions[clientId]!!.initializedSession = false
+        val entry = QoeMetricsReportingSessionDataEntry()
+        metricsEntries()[metricsId] = entry
+        useMetricsConfigurations(metricsConfigurationJson(0.0))
+        status(PlayerStates.READY)
+        settle()
+        assertTrue(entry.drawn)
+        assertNoMetricsReportingStarted("with a samplePercentage of 0", entry)
+        assertEquals(0.0f, metricsConfigured()!!.single().samplePercentage)
+    }
+
+    // Neither a second READY nor any other state of the playback starts, stops or reconfigures the metrics reporting: with it not started they start nothing, and with it running the
+    // records are what they were (the endpoint and its server address, the draw, the activity and the timers), no notification and no request to the Media Player is sent
+    @Test
+    fun case_e65d42442019_aSecondReadyAndEveryOtherPlaybackStateChangeNothingOfTheMetricsReporting() {
+        val others = otherPlaybackStates()
+        val entry = QoeMetricsReportingSessionDataEntry()
+        metricsEntries()[metricsId] = entry
+        for (state in others) {
+            status(state)
+            assertNoMetricsReportingStarted("state '$state', not started", entry)
+        }
+        status(PlayerStates.READY)
+        waitForSent(SessionHandlerMessageTypes.GET_QOE_METRICS_REPORT)
+        val check = holdMetrics()
+        for (state in listOf(PlayerStates.READY) + others) {
+            status(state)
+            Thread.sleep(30)
+            check("state '$state', running")
+            assertTrue("state '$state' sent ${events.toList()}", events.none { it in metricsEvents })
+            assertTrue("state '$state' sent ${sentTypes.toList()}", sentTypes.none { it in metricsMessages })
+        }
+        assertTrue(af.requests.isEmpty())
+    }
+
+    // The status message with the state ENDED stops the metrics reporting of the session whose reporting runs (the timers are disabled at the end of the media delivery session) and
+    // does no more than that: METRICS_REPORTING_STOPPED is sent once, and the endpoint, the draw, the last report and the configurations stay, and the collection job is not
+    // destroyed by it. With a session that does not report there is nothing to stop and no notification
+    @Test
+    fun case_e65d42442019_statusMessageEndedStopsTheMetricsReportingOfTheSessionAndChangesNothingElseOfIt() {
+        val entry = metricsRunning()
+        entry.lastReport = "<QoeReport/>"
+        val configurations = metricsConfigured()
+        status(PlayerStates.ENDED)
+        assertNull(entry.reportingTimer)
+        assertNull(entry.singleReportTimer)
+        assertFalse(entry.active)
+        assertEquals(listOf(SessionHandlerEvents.MetricsReporting.METRICS_REPORTING_STOPPED), events.filter { it in metricsEvents })
+        assertSame(entry, metricsEntries()[metricsId])
+        assertSame(metricsApi, entry.api)
+        assertEquals(af.baseUrl, entry.reportingSelectedServerAddress)
+        assertTrue(entry.selected)
+        assertTrue(entry.drawn)
+        assertEquals("<QoeReport/>", entry.lastReport)
+        assertSame(configurations, metricsConfigured())
+        assertTrue(sentTypes.none { it in metricsMessages })
+        assertTrue(af.requests.isEmpty())
+        status(PlayerStates.ENDED)
+        assertTrue("a second ENDED sent ${events.toList()}", events.none { it in metricsEvents })
+        val idle = QoeMetricsReportingSessionDataEntry()
+        metricsEntries()[metricsId] = idle
+        status(PlayerStates.ENDED)
+        assertTrue("ENDED of a session that does not report sent ${events.toList()}", events.none { it in metricsEvents })
+    }
+
+    // METRIC_THRESHOLD_CROSSED is the notice of the Media Stream Handler that a metric crossed a threshold of a configuration, not a command. It may make the Media Session Handler
+    // ask the Media Player for the report of that configuration, and only where the configuration is already at work (the client drawn for it and an endpoint chosen): it changes
+    // nothing of the record but the request of the report (reportRequested), sends no notification of the reporting and starts, stops and reconfigures nothing
+    @Test
+    fun case_e65d42442019_metricThresholdCrossedRequestsTheReportOfAConfigurationThatIsAtWorkAndChangesNothingElse() {
+        val entry = metricsRunning()
+        val check = holdMetrics()
+        send(SessionHandlerMessageTypes.METRIC_THRESHOLD_CROSSED, thresholdBundle(metricsId))
+        assertEquals(listOf(SessionHandlerMessageTypes.GET_QOE_METRICS_REPORT), sentTypes.toList())
+        assertTrue("the report was not requested", entry.reportRequested)
+        entry.reportRequested = false
+        check("threshold crossed")
+        assertTrue(events.none { it in metricsEvents })
+        assertTrue(af.requests.isEmpty())
+        assertTrue(entry.active)
+    }
+
+    // It may not start the reporting of a configuration that does not report: a record that is not drawn or has no endpoint, a configuration that has no record, a configuration that
+    // the Service Access Information does not hold and a message that names no configuration make the Media Session Handler ask for no report and start nothing
+    @Test
+    fun case_e65d42442019_metricThresholdCrossedRequestsNoReportWhereTheConfigurationIsNotAtWorkAndStartsNothing() {
+        val entry = QoeMetricsReportingSessionDataEntry()
+        metricsEntries()[metricsId] = entry
+        val check = holdMetrics()
+        // a record that the playback request left: nobody drawn, no endpoint
+        send(SessionHandlerMessageTypes.METRIC_THRESHOLD_CROSSED, thresholdBundle(metricsId))
+        assertNoMetricsReportingStarted("a record that is not at work", entry)
+        check("a record that is not at work")
+        // drawn but without an endpoint, and an endpoint but not drawn
+        entry.selected = true
+        send(SessionHandlerMessageTypes.METRIC_THRESHOLD_CROSSED, thresholdBundle(metricsId))
+        assertTrue(sentTypes.none { it in metricsMessages })
+        entry.selected = false
+        entry.api = metricsApi
+        send(SessionHandlerMessageTypes.METRIC_THRESHOLD_CROSSED, thresholdBundle(metricsId))
+        assertTrue(sentTypes.none { it in metricsMessages })
+        assertFalse(entry.reportRequested)
+        assertFalse(entry.active)
+        entry.api = null
+        // a configuration without a record, one that the Service Access Information does not hold, and no configuration in the message
+        entry.selected = true
+        entry.api = metricsApi
+        metricsEntries().clear()
+        send(SessionHandlerMessageTypes.METRIC_THRESHOLD_CROSSED, thresholdBundle(metricsId))
+        assertTrue(sentTypes.none { it in metricsMessages })
+        metricsEntries()["other"] = entry
+        send(SessionHandlerMessageTypes.METRIC_THRESHOLD_CROSSED, thresholdBundle("other"))
+        assertTrue(sentTypes.none { it in metricsMessages })
+        send(SessionHandlerMessageTypes.METRIC_THRESHOLD_CROSSED, thresholdBundle(null))
+        assertTrue(sentTypes.none { it in metricsMessages })
+        assertTrue(events.none { it in metricsEvents })
+        assertFalse(entry.active)
+        assertFalse(entry.reportRequested)
+    }
+
+    // REPORT_QOE_METRICS is the report that the Media Stream Handler hands over, not a command. Where the reporting of the configuration runs, the Media Session Handler submits the
+    // report to the Media AF of the configuration at M5 with the token of the session, resets the timer of the reporting interval, and tells the client that a new report has been
+    // sent; it starts, stops and changes nothing else. Where the reporting of the configuration does not run (no record, the client not drawn, a configuration that the Service
+    // Access Information does not hold) the message reaches nobody and starts nothing
+    @Test
+    fun case_e65d42442019_reportQoeMetricsIsSubmittedWhereTheReportingRunsAndStartsNothingWhereItDoesNot() {
+        af.answer("POST", "provisioning-sessions/ps1/metrics-reporting/$metricsId", MediaAfDouble.Response(204))
+        // no record, a record of a client that was not drawn, a configuration that is not held: nothing is submitted
+        send(SessionHandlerMessageTypes.REPORT_QOE_METRICS, qoeReportBundle(metricsId))
+        settle()
+        assertTrue(metricsEntries().isEmpty())
+        val idle = QoeMetricsReportingSessionDataEntry(api = metricsApi, reportingSelectedServerAddress = af.baseUrl)
+        metricsEntries()[metricsId] = idle
+        val check = holdMetrics()
+        send(SessionHandlerMessageTypes.REPORT_QOE_METRICS, qoeReportBundle(metricsId))
+        send(SessionHandlerMessageTypes.REPORT_QOE_METRICS, qoeReportBundle("other"))
+        settle()
+        check("not drawn")
+        assertTrue(af.requests.isEmpty())
+        assertFalse(idle.active)
+        assertTrue(events.none { it in metricsEvents })
+        // running: the report goes to the Media AF of the configuration, with the token of the session, once
+        metricsEntries().clear()
+        val entry = metricsRunning()
+        val configurations = metricsConfigured()
+        send(SessionHandlerMessageTypes.REPORT_QOE_METRICS, qoeReportBundle(metricsId, "<QoeReport id='1'/>"))
+        waitForRequests(1)
+        val request = af.requests.single()
+        assertEquals("POST /3gpp-maf-session-handling/v1/provisioning-sessions/ps1/metrics-reporting/$metricsId", request.method + " " + request.path)
+        assertEquals("Bearer t", request.authorization)
+        assertTrue(request.contentType!!.startsWith(ContentTypes.QOE_REPORT_XML))
+        assertEquals("<QoeReport id='1'/>", request.body)
+        // the timer of the reporting interval is reset (a new timer replaces the one that ran) and the client is told of the new report
+        assertNotSame(timer, entry.reportingTimer)
+        assertNotNull(entry.reportingTimer)
+        waitForEvent(SessionHandlerEvents.MetricsReporting.NEW_METRICS_REPORT)
+        assertEquals("<QoeReport id='1'/>", entry.lastReport)
+        assertEquals(metricsId, sessions[clientId]!!.lastMetricsConfigurationId)
+        // nothing else of the reporting changed: the record, the endpoint, the draw, the activity and the configurations
+        assertSame(entry, metricsEntries()[metricsId])
+        assertSame(metricsApi, entry.api)
+        assertEquals(af.baseUrl, entry.reportingSelectedServerAddress)
+        assertTrue(entry.selected)
+        assertTrue(entry.active)
+        assertSame(configurations, metricsConfigured())
+        assertTrue(events.none { it in setOf(SessionHandlerEvents.MetricsReporting.METRICS_REPORTING_ACTIVATED, SessionHandlerEvents.MetricsReporting.METRICS_REPORTING_STOPPED) })
+        assertTrue(sentTypes.none { it in metricsMessages })
+    }
+
+    // The messages of the interface are the numbers of SessionHandlerMessageTypes: each one that the sweep of the metrics reporting leaves out is either one of the methods of the
+    // media delivery session (clause 11.2) or has a test above that looks at what it may and may not do about the metrics reporting, which exists in this class
+    @Test
+    fun case_e65d42442019_everyMessageOfTheInterfaceIsSweptOrLookedAtByATestThatExists() {
+        val lookedAt = mapOf(
+            SessionHandlerMessageTypes.STATUS_MESSAGE to listOf(
+                "case_e65d42442019_statusMessageReadyActivatesTheMetricsReportingThatTheServiceAccessInformationConfiguresAndNothingElse",
+                "case_e65d42442019_statusMessageReadyStartsNoMetricsReportingWhereTheServiceAccessInformationDoesNotCallForIt",
+                "case_e65d42442019_aSecondReadyAndEveryOtherPlaybackStateChangeNothingOfTheMetricsReporting",
+                "case_e65d42442019_statusMessageEndedStopsTheMetricsReportingOfTheSessionAndChangesNothingElseOfIt"
+            ),
+            SessionHandlerMessageTypes.METRIC_THRESHOLD_CROSSED to listOf(
+                "case_e65d42442019_metricThresholdCrossedRequestsTheReportOfAConfigurationThatIsAtWorkAndChangesNothingElse",
+                "case_e65d42442019_metricThresholdCrossedRequestsNoReportWhereTheConfigurationIsNotAtWorkAndStartsNothing"
+            ),
+            SessionHandlerMessageTypes.REPORT_QOE_METRICS to listOf("case_e65d42442019_reportQoeMetricsIsSubmittedWhereTheReportingRunsAndStartsNothingWhereItDoesNot"),
+            SessionHandlerMessageTypes.GET_METRICS_REPORTING_STATUS to listOf("case_e65d42442019_onlyTheStatusRequestIsAnsweredAndItChangesNothing")
+        )
+        for ((number, names) in lookedAt) for (name in names) {
+            assertTrue("message $number: no test $name", javaClass.methods.any { it.name == name && it.getAnnotation(Test::class.java) != null })
+        }
+        val sessionMethods = sessionMessages - SessionHandlerMessageTypes.STATUS_MESSAGE
+        assertEquals(metricsLeftOut, sessionMethods + lookedAt.keys)
     }
 }
