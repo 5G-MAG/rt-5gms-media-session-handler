@@ -49,8 +49,9 @@ class EdgeProtocolException(val status: Int, val problemCause: String?, message:
  * - Eecs_ServiceProvisioning_Request (clause 7.2.2.2): POST to {apiRoot}/eecs-serviceprovisioning/v1/request with the ECSServProvReq (the EEC identifier
  *   is the only attribute that is required), answered with 200 and the ECSServProvResp (the EDN configuration information, from which the Edge
  *   Enabler Servers are taken), or with 204 when no configuration matches;
- * - Eees_EECRegistration_Request (clause 5.2.2.2): POST to {apiRoot}/eees-eecregistration/v1/registrations with the EECRegistration (the EEC identifier),
- *   answered with 201, the registration in the body and its URL in the Location header; removed with DELETE on that URL (clause 5.2.2.4);
+ * - Eees_EECRegistration_Request (clause 5.2.2.2): POST to {apiRoot}/eees-eecregistration/v1/registrations with the EECRegistration (the EEC identifier
+ *   and the AC profiles of the Application Clients that the registration is for), answered with 201, the registration in the body and its URL in the
+ *   Location header; removed with DELETE on that URL (clause 5.2.2.4);
  * - Eees_EASDiscovery_EasDiscRequest (clause 5.3.2.2): POST to {apiRoot}/eees-easdiscovery/v1/eas-profiles/request-discovery with the EasDiscoveryReq
  *   (the requestor is the EEC, the filter the EAS characteristics of the discovery template), answered with 200 and the EasDiscoveryResp;
  * - Eees_UEIdentifier_Get (clause 5.4.2.2 of TS 29.558): POST to {apiRoot}/eees-ueidentifier/v1/get with the UserInfo, answered with 200 and the UeIdInfo.
@@ -80,10 +81,16 @@ class EdgeEnablerClient(private val http: OkHttpClient, private val eecId: Strin
         return servers
     }
 
-    /** EDGE-1: register the EEC; the registration has to be removed again with [deregister] */
-    fun register(eesApiRoot: String): EecRegistration {
+    /**
+     * EDGE-1: register the EEC; the registration has to be removed again with [deregister]. The AC profiles, as the JSON of ACProfile, are those of the
+     * Application Clients that the EEC provides edge enabling services for (acProfs of EECRegistration).
+     */
+    fun register(eesApiRoot: String, acProfiles: List<JsonObject> = emptyList()): EecRegistration {
         val root = eesApiRoot.trimEnd('/')
-        val body = JsonObject().apply { addProperty("eecId", eecId) }
+        val body = JsonObject().apply {
+            addProperty("eecId", eecId)
+            if (acProfiles.isNotEmpty()) add("acProfs", JsonArray().apply { acProfiles.forEach { add(it) } })
+        }
         val answer = call(post("$root/eees-eecregistration/v1/registrations", body), "EEC registration")
             ?: throw EdgeProtocolException(204, null, "The EEC registration was answered without a registration")
         val location = answer.location ?: throw EdgeProtocolException(answer.status, null, "The EEC registration was answered without a Location")

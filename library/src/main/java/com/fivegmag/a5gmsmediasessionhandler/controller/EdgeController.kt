@@ -178,7 +178,8 @@ class EdgeController(private var httpClient: OkHttpClient = OkHttpClient()) {
     /**
      * The calls of an EEC operation for an Application Client at an Edge Enabler Server: the Edge Configuration Server (the first of [ecsApiRoots] that
      * gives servers, the one of the device without any) is asked for the Edge Enabler Servers with the AC profiles, then each of them is registered
-     * with where the Edge Configuration Server says so, asked with [ask] (again after the registration where it wants one) and released again.
+     * with (the registration carries the AC profiles) where the Edge Configuration Server says so, asked with [ask] (again after the registration where
+     * it wants one) and released again.
      * The answer is that of the first Edge Enabler Server for which [ask] gives anything, or the reason that nothing was found.
      */
     private fun <T> askEes(
@@ -201,7 +202,7 @@ class EdgeController(private var httpClient: OkHttpClient = OkHttpClient()) {
             for (ees in servers) {
                 val root = ees.endPt?.apiRoot() ?: continue
                 try {
-                    val found = askAt(eec, root, ees.eecRegConf, ask)
+                    val found = askAt(eec, root, ees.eecRegConf, acProfiles, ask)
                     if (found.isNotEmpty()) return EdgeAcOutcome.Success(found)
                     reason = nothingFound(root)
                 } catch (e: Exception) {
@@ -212,16 +213,22 @@ class EdgeController(private var httpClient: OkHttpClient = OkHttpClient()) {
         return EdgeAcOutcome.Failure(reason)
     }
 
-    private fun <T> askAt(eec: EdgeEnablerClient, eesApiRoot: String, registrationConfigured: Boolean, ask: (EdgeEnablerClient, String) -> List<T>): List<T> {
+    private fun <T> askAt(
+        eec: EdgeEnablerClient,
+        eesApiRoot: String,
+        registrationConfigured: Boolean,
+        acProfiles: List<JsonObject>,
+        ask: (EdgeEnablerClient, String) -> List<T>
+    ): List<T> {
         var registration: EecRegistration? = null
         try {
-            if (registrationConfigured) registration = eec.register(eesApiRoot)
+            if (registrationConfigured) registration = eec.register(eesApiRoot, acProfiles)
             return try {
                 ask(eec, eesApiRoot)
             } catch (e: EdgeProtocolException) {
                 // the Edge Enabler Server wants the EEC registered before it answers (the cause REGISTRATION_REQUIRED of TS 24.558)
                 if (e.status != 403 || e.problemCause != "REGISTRATION_REQUIRED" || registration != null) throw e
-                registration = eec.register(eesApiRoot)
+                registration = eec.register(eesApiRoot, acProfiles)
                 ask(eec, eesApiRoot)
             }
         } finally {
