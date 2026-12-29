@@ -47,7 +47,8 @@ import kotlin.concurrent.thread
  * them. The Media AF is the double of the tests (MediaAfDouble), the Media Session Handler is the real service and controller; what it sends is read
  * from the double and from the events that it emits. Rows of the board that the read audit judged implemented and no test named (ProjectTrackers
  * issues 45, 49 and 57): 0976f0f2036e, 0b5133f65af7, 3797dad15619, 744e3da7567f, 776f8ab8d581, 82de56808fa6, a7adcab26e7d, 558573d2d204,
- * 5be1c0901865, 7e1821ead8ef, 8b8bcaf3864d, 8df8ec0a0730, bb571f00afc5, c1cc99c92f46, c7f207666e6f, ce08e291f6c5, d730e21b469e, dff22e31b39d, e7da75f33079.
+ * 5be1c0901865, 7e1821ead8ef, 8b8bcaf3864d, 8df8ec0a0730, bb571f00afc5, c1cc99c92f46, c7f207666e6f, ce08e291f6c5, d730e21b469e, dff22e31b39d, e7da75f33079,
+ * and, from lane UT-RES, 502c40448743.
  * The other rows of those cards are named in DynamicPolicyServiceUnitTest, DynamicPolicyRequestsUnitTest and M5ClientsUnitTest.
  */
 class DynamicPolicyRowsUnitTest {
@@ -297,6 +298,40 @@ class DynamicPolicyRowsUnitTest {
         assertEquals("Bearer t", af.requests[0].authorization)
         assertEquals("pt-plain", JsonParser().parse(af.requests[0].body).asJsonObject["policyTemplateId"].asString)
         assertEquals("pt-other", JsonParser().parse(af.requests[1].body).asJsonObject["policyTemplateId"].asString)
+    }
+
+    // Clause 9.3.2: "where the first three path elements shall be substituted by the Dynamic Policy invoker with one of the URLs selected from the
+    // dynamicPolicyInvocationConfiguration.serverAddresses array of the ServiceAccessInformation resource (see clause 9.2.3.1) and the fifth path element
+    // shall be substituted with the value of the relevant Provisioning Session identifier obtained from the same resource." The address is an opaque base
+    // URL up to and including the apiVersion (clause 9.2.3.1), here one with a deployment prefix in the apiRoot and no trailing slash, the other without
+    // a prefix. The text does not say which of the addresses is taken (any one of them), so the test reads the one that the requests reached; all the
+    // requests of the session reach the same one. The Provisioning Session identifier is that of the Service Access Information (psX) and not another
+    // identifier of the session (the media delivery session s1, the Dynamic Policy Instance d1), and the fourth and the sixth path elements are
+    // provisioning-sessions and dynamic-policies.
+    @Test
+    fun case_502c40448743_theRequestUrlIsOneOfTheServerAddressesFollowedByTheProvisioningSessionOfTheSameServiceAccessInformation() {
+        val prefixed = "${af.apiRoot}/deployment-x/3gpp-maf-session-handling/v1"
+        val bases = mapOf(af to "/deployment-x/3gpp-maf-session-handling/v1/", otherAf to "/3gpp-maf-session-handling/v1/")
+        bases.forEach { (double, path) ->
+            val policies = path + "provisioning-sessions/psX/dynamic-policies/"
+            double.answerPath("POST", policies, MediaAfDouble.Response(201, policyJson("pt-plain"), headers = mapOf("ETag" to "\"v1\"")))
+            double.answerPath("PUT", policies + "d1", MediaAfDouble.Response(200, policyJson("pt-other"), headers = mapOf("ETag" to "\"v2\"")))
+            double.answerPath("DELETE", policies + "d1", MediaAfDouble.Response(204))
+        }
+        val access = ServiceAccessInformation(
+            "psX", null, null, null, null,
+            dynamicPolicyInvocationConfiguration = DynamicPolicyInvocationConfiguration(arrayListOf(prefixed, otherAf.baseUrl), arrayListOf(plainBinding, otherBinding), arrayListOf("5_TUPLE"))
+        )
+        val clientId = started(access)
+        val s = controller.serviceOf(clientId, "s1")!!
+        assertNotNull(s.activate("sop-plain", null, "c", "6 Mbps", "1 Mbps"))
+        assertNotNull(s.activate("sop-other", null, "c", "6 Mbps", "1 Mbps"))
+        assertTrue(s.deactivate())
+        val reached = bases.filter { it.key.requests.isNotEmpty() }
+        assertEquals(1, reached.size)
+        val used = reached.entries.single()
+        val policies = used.value + "provisioning-sessions/psX/dynamic-policies/"
+        assertEquals(listOf("POST " + policies, "PUT " + policies + "d1", "DELETE " + policies + "d1"), used.key.requests.map { it.method + " " + it.path })
     }
 
     // Clause 5.3.3.2 and clause 11.3.1.2: the bounds of the Policy Template are not in the Service Access Information, so a target QoS outside them is
