@@ -42,6 +42,8 @@ import com.fivegmag.a5gmsmediasessionhandler.controller.LocalApiMbsClient
 import com.fivegmag.a5gmsmediasessionhandler.controller.MbsClients
 import com.fivegmag.a5gmsmediasessionhandler.controller.MbsController
 import com.fivegmag.a5gmsmediasessionhandler.controller.InactivityWatch
+import com.fivegmag.a5gmsmediasessionhandler.controller.PlayerStatusController
+import com.fivegmag.a5gmsmediasessionhandler.controller.PlayerStatusResult
 import com.fivegmag.a5gmsmediasessionhandler.controller.QoeMetricsReportingController
 import com.fivegmag.a5gmsmediasessionhandler.controller.NetworkAssistanceController
 import com.fivegmag.a5gmsmediasessionhandler.controller.NotificationChannelController
@@ -112,6 +114,8 @@ class IncomingMessageHandler(
     // clause 5.12.4.1 of TS 26.501: the delivery network of a hybrid service is selected according to reception conditions, user preferences or other policies
     private val deliveryNetworkPolicy = DeliveryNetworkPolicy()
     private val mbsController = MbsController(deliveryNetworkPolicy)
+    // the query of the status of the Media Player at reference point M11d (clause 12.2.1 of TS 26.512, item 1)
+    private val playerStatusController = PlayerStatusController(clientsSessionData, outgoingMessageHandler)
     // the RAN-based metrics reporting (clause 5.6.3 of TS 26.510): the configuration comes from the UE modem, see ModemTransport for the binding to a modem
     private val ranMetricsController = RanMetricsController()
     // the clients whose media delivery session was launched implicitly; the session ends when the client is inactive (clause 5.4.2.2)
@@ -167,6 +171,8 @@ class IncomingMessageHandler(
 
                     SessionHandlerMessageTypes.GET_PLAYER_CAPABILITIES_REPLY -> dynamicPolicyController.handleGetPlayerCapabilitiesReply(msg)
 
+                    SessionHandlerMessageTypes.GET_PLAYER_STATUS_REPLY -> playerStatusController.handleGetPlayerStatusReply(msg)
+
                     SessionHandlerMessageTypes.OPERATION_POINT_CHANGED -> dynamicPolicyController.handleOperationPointChanged(msg)
 
                     SessionHandlerMessageTypes.ACTIVATE_POLICY -> dynamicPolicyController.handleActivatePolicy(msg)
@@ -221,6 +227,13 @@ class IncomingMessageHandler(
         }
     }
 
+    /**
+     * The status of the Media Player of the media delivery session of the client, which its Media Stream Handler delivers at reference point M11d (clause 12.2.1 of
+     * TS 26.512, item 1; the items are those of table 13.2.6-1). Suspends until the answer or the timeout; see PlayerStatusController.query.
+     */
+    suspend fun queryPlayerStatus(clientId: Int, mediaDeliverySessionId: String, items: List<String> = emptyList(), mediaType: String? = null): PlayerStatusResult =
+        playerStatusController.query(clientId, mediaDeliverySessionId, items, mediaType)
+
     private fun handleRegisterClient(msg: Message) {
         sessionController.registerClient(msg)
     }
@@ -245,6 +258,7 @@ class IncomingMessageHandler(
         edgeController.resetClientSession(clientId)
         mbmsController.resetClientSession(clientId)
         mbsController.resetClientSession(clientId)
+        playerStatusController.resetClientSession(clientId)
         inactivityWatch.resetClientSession(clientId)
     }
 
@@ -256,6 +270,7 @@ class IncomingMessageHandler(
         edgeApplicationClientController.reset()
         mbmsController.reset()
         mbsController.reset()
+        playerStatusController.reset()
         ranMetricsController.stop()
         ranMetricsController.reset()
         deliveryNetworkPolicy.reset()
