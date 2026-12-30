@@ -635,6 +635,15 @@ class QoeMetricsReportingController(
         }
     }
 
+    /** The draw no longer selects the client for a configuration: it is not active; METRICS_REPORTING_STOPPED when no configuration is left that is */
+    private fun deactivate(clientId: Int, entry: QoeMetricsReportingSessionDataEntry) {
+        if (!entry.active) return
+        entry.active = false
+        if (clientsSessionData[clientId]?.qoeMetricsReportingSessionData?.values?.none { it.active } == true) {
+            notifyClient(clientId, SessionHandlerEvents.MetricsReporting.METRICS_REPORTING_STOPPED)
+        }
+    }
+
     private fun getQoeMetricsReportingSessionDataEntry(
         clientId: Int,
         metricsReportingConfigurationId: String
@@ -948,9 +957,13 @@ class QoeMetricsReportingController(
                 qoeMetricsReportingSessionDataEntry.selected =
                     shouldReportAccordingToSamplePercentage(updatedConfiguration.samplePercentage)
                 if (qoeMetricsReportingSessionDataEntry.selected) {
+                    // the procedure is activated for the configuration that the new draw selects, as it is deactivated for one that it does not (a session
+                    // that has ended stays stopped, and one that has not started reporting activates it with the rest)
+                    if (clientsSessionData[clientId]?.initializedSession == true && !sessionHasEnded(clientId)) activate(clientId, qoeMetricsReportingSessionDataEntry)
                     startSingleReportingTimer(clientId, 0, updatedConfiguration)
                 } else {
                     stopSingleReportingTimer(qoeMetricsReportingSessionDataEntry)
+                    deactivate(clientId, qoeMetricsReportingSessionDataEntry)
                 }
             }
 

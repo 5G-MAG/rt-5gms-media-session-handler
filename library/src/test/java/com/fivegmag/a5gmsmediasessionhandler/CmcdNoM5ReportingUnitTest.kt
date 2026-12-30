@@ -89,13 +89,14 @@ class CmcdNoM5ReportingUnitTest {
         assertNotNull(sessions[1]!!.qoeMetricsReportingSessionData["single1"]!!.singleReportTimer)
     }
 
+    // The new draw selects the client (samplePercentage 100; with a percentage in between the outcome would be random): the configuration stays active
     @Test
     fun aConfigurationUpdateOfACmcdConfigurationArmsNoTimerAndStopsNothing() {
         session()
         val before = sai("c1" to CmcdSchemes.REQUEST, percentage = 100)
         start(before)
-        // no endpoint and a new samplePercentage: for QM10 this stops reporting, resp. starts a timer
-        val after = sai("c1" to CmcdSchemes.REQUEST, servers = "", percentage = 50)
+        // no endpoint and a changed configuration: for QM10 this stops reporting, resp. starts a timer
+        val after = sai("c1" to CmcdSchemes.REQUEST, servers = "", percentage = 100)
         sessions[1]!!.serviceAccessInformationSessionData.serviceAccessInformation = after
         qoe.handleServiceAccessInformationChanges(ServiceAccessInformationUpdatedEvent(1, before, after))
         val entry = sessions[1]!!.qoeMetricsReportingSessionData["c1"]!!
@@ -103,5 +104,21 @@ class CmcdNoM5ReportingUnitTest {
         assertNull(entry.singleReportTimer)
         assertTrue(entry.active)
         assertFalse(entry.api != null)
+    }
+
+    // The new draw does not select the client (samplePercentage 0): the configuration is no longer active, and it arms no timer either
+    @Test
+    fun aConfigurationUpdateOfACmcdConfigurationThatTheNewDrawDoesNotSelectDeactivatesIt() {
+        session()
+        val before = sai("c1" to CmcdSchemes.REQUEST, percentage = 100)
+        start(before)
+        val after = sai("c1" to CmcdSchemes.REQUEST, servers = "", percentage = 0)
+        sessions[1]!!.serviceAccessInformationSessionData.serviceAccessInformation = after
+        qoe.handleServiceAccessInformationChanges(ServiceAccessInformationUpdatedEvent(1, before, after))
+        val entry = sessions[1]!!.qoeMetricsReportingSessionData["c1"]!!
+        assertFalse(entry.selected)
+        assertFalse(entry.active)
+        assertNull(entry.reportingTimer)
+        assertNull(entry.singleReportTimer)
     }
 }
