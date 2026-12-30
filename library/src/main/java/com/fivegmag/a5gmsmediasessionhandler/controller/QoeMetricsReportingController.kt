@@ -298,9 +298,10 @@ class QoeMetricsReportingController(
         }
 
         // a restart after a report is not an end and a new start of metrics reporting; without a reportingInterval the report of the
-        // end of the session is the only one and there is no timer
+        // end of the session is the only one and there is no timer. After the end of the media delivery session the timers stay disabled
+        // (clause 5.3.5.1 of TS 26.510): the report of the end is submitted without them.
         val interval = clientMetricsReportingConfiguration.reportingInterval
-        if (interval != null && interval > 0) {
+        if (interval != null && interval > 0 && !sessionHasEnded(clientId)) {
             cancelSingleReportingTimer(qoeMetricsReportingSessionDataEntry)
             startSingleReportingTimer(clientId, null, clientMetricsReportingConfiguration)
         }

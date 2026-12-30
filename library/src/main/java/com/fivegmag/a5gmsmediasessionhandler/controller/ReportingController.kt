@@ -2,6 +2,7 @@ package com.fivegmag.a5gmsmediasessionhandler.controller
 
 import android.util.Log
 import android.os.Bundle
+import com.fivegmag.a5gmscommonlibrary.helpers.PlayerStates
 import com.fivegmag.a5gmscommonlibrary.helpers.SessionHandlerBundleKeys
 import com.fivegmag.a5gmscommonlibrary.helpers.Utils
 import com.fivegmag.a5gmsmediasessionhandler.service.OutgoingMessageHandler
@@ -55,6 +56,13 @@ abstract class ReportingController(
         payload.addPayload()
         outgoingMessageHandler.sendNotification(event, payload, session.messenger)
     }
+
+    /**
+     * Whether the media delivery session of the client has come to an end: the Media Session Handler takes the playback state ENDED for it (clauses 5.3.5.1
+     * and 5.3.6.1 of TS 26.510 have the reporting entity disable its interval timer then). A report that arrives after it, like the last report that the Media Stream
+     * Handler hands over at the end of the playback, is submitted but starts no timer.
+     */
+    protected fun sessionHasEnded(clientId: Int): Boolean = clientsSessionData[clientId]?.playbackState == PlayerStates.ENDED
 
     abstract fun handleServiceAccessInformationChanges(
         serviceAccessInformationUpdatedEvent: ServiceAccessInformationUpdatedEvent

@@ -92,10 +92,11 @@ class ConsumptionReportingController(
         }
 
         // Reset the timer once we received a report; this is not an end and a new start of consumption reporting. Without a
-        // reportingInterval there is no timer: the report of the end of consumption is the only one.
+        // reportingInterval there is no timer: the report of the end of consumption is the only one. After the end of the media
+        // delivery session the timer stays disabled (clause 5.3.6.1 of TS 26.510): the last report is submitted without it.
         val interval =
             clientsSessionData[clientId]?.serviceAccessInformationSessionData?.serviceAccessInformation?.clientConsumptionReportingConfiguration?.reportingInterval
-        if (interval != null && interval > 0) {
+        if (interval != null && interval > 0 && !sessionHasEnded(clientId)) {
             cancelReportingTimer(clientId)
             startReportingTimer(clientId, null)
         }
