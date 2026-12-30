@@ -11,7 +11,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 class MediaAfDouble : AutoCloseable {
     data class Request(val method: String, val path: String, val authorization: String?, val contentType: String?, val body: String, val ifMatch: String? = null, val cmcdSession: String? = null, val ifNoneMatch: String? = null, val ifModifiedSince: String? = null)
-    data class Response(val code: Int, val body: String? = null, val location: String? = null, val wwwAuthenticate: String? = null, val retryAfter: String? = null, val headers: Map<String, String> = emptyMap())
+    data class Response(val code: Int, val body: String? = null, val location: String? = null, val wwwAuthenticate: String? = null, val retryAfter: String? = null, val headers: Map<String, String> = emptyMap(), val gate: java.util.concurrent.CountDownLatch? = null)
 
     val requests = CopyOnWriteArrayList<Request>()
     private val responses = HashMap<String, Response>()
@@ -52,6 +52,8 @@ class MediaAfDouble : AutoCloseable {
         )
         val key = "${exchange.requestMethod} $path"
         val response = synchronized(queued) { queued[key]?.removeFirstOrNull() } ?: responses[key] ?: Response(404)
+        // a response with a gate is held until the test opens it: the request is in flight meanwhile
+        response.gate?.await(20, java.util.concurrent.TimeUnit.SECONDS)
         response.location?.let { exchange.responseHeaders.add("Location", it) }
         response.wwwAuthenticate?.let { exchange.responseHeaders.add("WWW-Authenticate", it) }
         response.retryAfter?.let { exchange.responseHeaders.add("Retry-After", it) }

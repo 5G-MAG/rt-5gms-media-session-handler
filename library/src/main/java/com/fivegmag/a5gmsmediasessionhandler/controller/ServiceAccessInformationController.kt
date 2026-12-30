@@ -443,6 +443,10 @@ class ServiceAccessInformationController(
 
         val timer = Timer()
         clientsSessionData[sendingUid]?.serviceAccessInformationSessionData?.requestTimer = timer
+        // The checks belong to the media delivery session that armed this timer. When that session ends the timer is taken away (stopUpdateTimer,
+        // resetClientSession): the answer to a check that was already sent neither arms the next check nor is taken over, since the Media Session Handler
+        // no longer maintains the properties of the session (clause 11.2.2.2 of TS 26.510).
+        fun sessionEnded() = clientsSessionData[sendingUid]?.serviceAccessInformationSessionData?.requestTimer !== timer
 
         timer.schedule(
             object : TimerTask() {
@@ -464,11 +468,12 @@ class ServiceAccessInformationController(
                             call: Call<ServiceAccessInformation?>,
                             response: Response<ServiceAccessInformation?>
                         ) {
+                            if (sessionEnded()) return
                             val client = oAuthClient
                             if (client != null && canRenewAfter(response)) {
                                 // the token has expired: a new one, then the check again at once (the thread keeps the network off the callback)
                                 Thread {
-                                    if (acquireAccessToken(sendingUid, client)) {
+                                    if (acquireAccessToken(sendingUid, client) && !sessionEnded()) {
                                         startServiceAccessInformationUpdateTimer(response.headers(), sendingUid, provisioningSessionId, true)
                                     }
                                 }.start()
