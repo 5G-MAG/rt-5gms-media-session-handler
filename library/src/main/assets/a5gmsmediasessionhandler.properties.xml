@@ -57,6 +57,13 @@
     <entry key="edgeConfigurationServer"></entry>
     <entry key="edgeEecId"></entry>
     <entry key="edgeRequestTimeout">5000</entry>
+    <!-- The channel that the notifications of the Edge Enabler Server arrive on for the EAS discovery subscription of an Application Client (a
+         WebSocket that the EEC opens, clause 5.2.5.4 of TS 29.122). edgeNotificationDuplicateInterval: the time, in seconds, within which a
+         notification with the sequence number of an earlier one counts as a duplicate; edgeNotificationPingInterval: the interval, in seconds,
+         of the PING frames that keep the connection alive. No clause gives either value; these are defaults, the operator of the device may
+         change them. -->
+    <entry key="edgeNotificationDuplicateInterval">60</entry>
+    <entry key="edgeNotificationPingInterval">30</entry>
     <!-- The MBS Client of the device (clause 4.9.2.5 of TS 26.501; clause 5.5 of TS 26.502, reference point MBS-6): the apiRoot of the local API that
          the MBS Client of the 5G-MAG reference tools exposes to an MBS-Aware Application, for example http://127.0.0.1:8080. The Media Session Handler
          activates the MBS User Service of a media delivery session by it and deactivates it when the session ends. Empty: the MBS Client that the
