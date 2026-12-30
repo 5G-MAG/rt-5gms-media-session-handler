@@ -636,7 +636,7 @@ class ConsumptionReportingMethodsRowUnitTest {
     // end) and does no more than that: the notification CONSUMPTION_REPORTING_STOPPED is sent once, and the endpoint, the draw, the last report and the configuration stay. With
     // a session that does not report there is nothing to stop and no notification
     @Test
-    fun case_f5a5bbe2e4e9_statusMessageEndedStopsTheReportingOfTheSessionAndChangesNothingElseOfIt() {
+    fun case_295f2eb0941f_f5a5bbe2e4e9_statusMessageEndedStopsTheReportingOfTheSessionAndChangesNothingElseOfIt() {
         running()
         reporting().lastReport = """{"sessionId":"mds-1"}"""
         val before = held()
@@ -768,7 +768,7 @@ class ConsumptionReportingMethodsRowUnitTest {
                 "case_f5a5bbe2e4e9_statusMessageReadyActivatesTheReportingThatTheServiceAccessInformationConfiguresAndNothingElse",
                 "case_f5a5bbe2e4e9_statusMessageReadyStartsNoReportingWhereTheServiceAccessInformationDoesNotCallForIt",
                 "case_f5a5bbe2e4e9_aSecondReadyAndEveryOtherPlaybackStateChangeNothingOfTheConsumptionReporting",
-                "case_f5a5bbe2e4e9_statusMessageEndedStopsTheReportingOfTheSessionAndChangesNothingElseOfIt"
+                "case_295f2eb0941f_f5a5bbe2e4e9_statusMessageEndedStopsTheReportingOfTheSessionAndChangesNothingElseOfIt"
             ),
             SessionHandlerMessageTypes.CONSUMPTION_REPORT to listOf("case_f5a5bbe2e4e9_consumptionReportIsSubmittedWhereTheReportingRunsAndStartsNothingWhereItDoesNot"),
             SessionHandlerMessageTypes.GET_CONSUMPTION_REPORTING_STATUS to listOf("case_f5a5bbe2e4e9_onlyTheStatusRequestIsAnsweredAndItChangesNothing"),
@@ -870,7 +870,7 @@ class ConsumptionReportingMethodsRowUnitTest {
     // does no more than that: METRICS_REPORTING_STOPPED is sent once, and the endpoint, the draw, the last report and the configurations stay, and the collection job is not
     // destroyed by it. With a session that does not report there is nothing to stop and no notification
     @Test
-    fun case_e65d42442019_statusMessageEndedStopsTheMetricsReportingOfTheSessionAndChangesNothingElseOfIt() {
+    fun case_295f2eb0941f_e65d42442019_statusMessageEndedStopsTheMetricsReportingOfTheSessionAndChangesNothingElseOfIt() {
         val entry = metricsRunning()
         entry.lastReport = "<QoeReport/>"
         val configurations = metricsConfigured()
@@ -1009,7 +1009,7 @@ class ConsumptionReportingMethodsRowUnitTest {
                 "case_e65d42442019_statusMessageReadyActivatesTheMetricsReportingThatTheServiceAccessInformationConfiguresAndNothingElse",
                 "case_e65d42442019_statusMessageReadyStartsNoMetricsReportingWhereTheServiceAccessInformationDoesNotCallForIt",
                 "case_e65d42442019_aSecondReadyAndEveryOtherPlaybackStateChangeNothingOfTheMetricsReporting",
-                "case_e65d42442019_statusMessageEndedStopsTheMetricsReportingOfTheSessionAndChangesNothingElseOfIt"
+                "case_295f2eb0941f_e65d42442019_statusMessageEndedStopsTheMetricsReportingOfTheSessionAndChangesNothingElseOfIt"
             ),
             SessionHandlerMessageTypes.METRIC_THRESHOLD_CROSSED to listOf(
                 "case_e65d42442019_metricThresholdCrossedRequestsTheReportOfAConfigurationThatIsAtWorkAndChangesNothingElse",
