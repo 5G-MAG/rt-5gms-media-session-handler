@@ -904,17 +904,25 @@ class QoeMetricsReportingController(
         clientMetricsReportingConfigurations: ArrayList<ClientMetricsReportingConfiguration>
     ) {
         val qoeMetricsReportingSessionData =
-            clientsSessionData[clientId]?.qoeMetricsReportingSessionData
-        for (key in qoeMetricsReportingSessionData?.keys!!) {
+            clientsSessionData[clientId]?.qoeMetricsReportingSessionData ?: return
+        var removedActive = false
+        // the entries are taken out of the map while it is walked: the walk is over a copy of the keys, so that the configurations that follow
+        // the removed one are handled as well
+        for (key in qoeMetricsReportingSessionData.keys.toList()) {
             val hasKey =
                 clientMetricsReportingConfigurations.find { it.metricsReportingConfigurationId == key }
             if (hasKey == null) {
                 val qoeMetricsReportingSessionDataEntry = qoeMetricsReportingSessionData[key]
                 if (qoeMetricsReportingSessionDataEntry != null) {
+                    if (qoeMetricsReportingSessionDataEntry.active) removedActive = true
                     resetSingleQoeMetricsReportingSession(qoeMetricsReportingSessionDataEntry)
                     qoeMetricsReportingSessionData.remove(key)
                 }
             }
+        }
+        // the metrics reporting of the session has stopped when the configuration that was removed was the last one that was active
+        if (removedActive && qoeMetricsReportingSessionData.values.none { it.active }) {
+            notifyClient(clientId, SessionHandlerEvents.MetricsReporting.METRICS_REPORTING_STOPPED)
         }
     }
 
