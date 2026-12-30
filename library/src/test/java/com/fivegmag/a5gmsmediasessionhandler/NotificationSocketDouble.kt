@@ -70,6 +70,11 @@ class NotificationSocketDouble : AutoCloseable {
         socket!!.send(text.toByteArray().toByteString())
     }
 
+    /** The Edge Enabler Server ends the channel: it sends a Close frame (a normal closure) and waits for the Close frame of the EEC */
+    fun closeFromServer() {
+        socket!!.close(1000, "the subscription ended")
+    }
+
     /** The next frame of the EEC, or null when none comes */
     fun nextFromEec(): String? = fromEec.poll(10, TimeUnit.SECONDS)
 

@@ -292,6 +292,11 @@ class EdgeEnablerClient(private val http: OkHttpClient, private val eecId: Strin
                 return "204 No Content"
             }
 
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                // the Edge Enabler Server ended the channel: the closing handshake of the WebSocket protocol is complete when the EEC answers with its Close frame
+                webSocket.close(1000, null)
+            }
+
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: okhttp3.Response?) {
                 Log.w(TAG, "The notification channel failed: " + t.message)
             }
