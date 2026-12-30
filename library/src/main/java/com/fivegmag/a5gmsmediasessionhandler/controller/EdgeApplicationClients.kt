@@ -473,7 +473,9 @@ class EdgeApplicationClients(private val edge: EdgeController) {
         val subscription = subscriptions[subscriptionId] ?: return
         val named = notice.get("subId")?.takeIf { it.isJsonPrimitive }?.asString
         if (watch != null && named != watch.subscriptionId) return
-        val found = notice.get("discoveredEas")?.takeIf { it.isJsonArray }?.asJsonArray?.filter { it.isJsonObject }?.map { it.asJsonObject }.orEmpty()
+        // an element without the EAS profile is no EAS profile: the EAS is the one required attribute of DiscoveredEas
+        val found = notice.get("discoveredEas")?.takeIf { it.isJsonArray }?.asJsonArray?.filter { it.isJsonObject }?.map { it.asJsonObject }
+            ?.filter { it.get("eas")?.isJsonObject == true }.orEmpty()
         if (found.isEmpty()) return
         deliver(ServicesNotification(subscription.id, subscription.notificationDetails, profilesOf(found), service))
     }
