@@ -16,6 +16,10 @@ class EdgeServerDouble : AutoCloseable {
     val requests = CopyOnWriteArrayList<Request>()
     private val responses = HashMap<String, Response>()
     private val once = HashMap<String, java.util.ArrayDeque<Response>>()
+    /** Called with each request on the thread of the server before it is answered: for a test that makes something happen while a call is in progress */
+    @Volatile
+    var onRequest: (Request) -> Unit = {}
+
     private val server: HttpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
 
     init {
@@ -37,7 +41,9 @@ class EdgeServerDouble : AutoCloseable {
 
     private fun handle(exchange: HttpExchange) {
         val body = exchange.requestBody.readBytes().toString(Charsets.UTF_8)
-        requests.add(Request(exchange.requestMethod, exchange.requestURI.path, exchange.requestHeaders.getFirst("Content-Type"), body))
+        val received = Request(exchange.requestMethod, exchange.requestURI.path, exchange.requestHeaders.getFirst("Content-Type"), body)
+        requests.add(received)
+        onRequest(received)
         val key = "${exchange.requestMethod} ${exchange.requestURI.path}"
         val response = once[key]?.pollFirst() ?: responses[key] ?: Response(404)
         response.location?.let { exchange.responseHeaders.add("Location", it) }
