@@ -450,7 +450,7 @@ class EdgeApplicationClients(private val edge: EdgeController) {
                 else -> continue
             }
             val watch = AtomicReference<EesWatch?>()
-            val outcome = edge.watchEas(ecsRoots, subscription.acProfile, event, filter) { notice -> onEesNotification(subscriptionId, service, watch.get(), notice, deliver) }
+            val outcome = edge.watchEas(ecsRoots, subscription.acProfile, event, filter) { notice -> onEesNotification(subscriptionId, subscription, service, watch.get(), notice, deliver) }
             if (outcome is EdgeAcOutcome.Success) {
                 watch.set(outcome.value)
                 started.add(outcome.value)
@@ -469,8 +469,17 @@ class EdgeApplicationClients(private val edge: EdgeController) {
     }
 
     /** A notification of the Edge Enabler Server: the EAS discovery notification (EasDiscoveryNotification of TS 24.558) becomes the EEC services notification */
-    private fun onEesNotification(subscriptionId: String, service: String, watch: EesWatch?, notice: JsonObject, deliver: (ServicesNotification) -> Unit) {
-        val subscription = subscriptions[subscriptionId] ?: return
+    private fun onEesNotification(
+        subscriptionId: String,
+        started: ServicesSubscription,
+        service: String,
+        watch: EesWatch?,
+        notice: JsonObject,
+        deliver: (ServicesNotification) -> Unit
+    ) {
+        // a watch notifies for the state of the subscription that it was started for: an update replaces the subscription (the services are then followed again
+        // from the state of the update), and the watch of the earlier state, which the server keeps on notifying until it is closed, is not for the AC any more
+        val subscription = subscriptions[subscriptionId]?.takeIf { it === started } ?: return
         val named = notice.get("subId")?.takeIf { it.isJsonPrimitive }?.asString
         if (watch != null && named != watch.subscriptionId) return
         // an element without the EAS profile is no EAS profile: the EAS is the one required attribute of DiscoveredEas
