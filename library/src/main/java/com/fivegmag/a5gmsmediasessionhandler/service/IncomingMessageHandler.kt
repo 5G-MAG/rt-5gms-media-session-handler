@@ -282,9 +282,24 @@ class IncomingMessageHandler(
         qoeMetricsReportingController.reset()
     }
 
+    /**
+     * The interactions at reference point M11 cite the relevant media delivery session identifier (clause 5.4.2.1 of TS 26.510). A message that cites
+     * another session than the one that is current for the client (the playback of the session before was still sending when the client began the new
+     * one) says nothing about the current session; one that cites no session is taken for the current one.
+     */
+    private fun citesAnotherSession(clientId: Int, bundle: Bundle): Boolean {
+        val cited = bundle.getString(SessionHandlerBundleKeys.MEDIA_DELIVERY_SESSION_IDENTIFIER)
+        val current = clientsSessionData[clientId]?.mediaDeliverySessionId
+        return !cited.isNullOrEmpty() && current != null && cited != current
+    }
+
     private fun handleStatusMessage(msg: Message) {
         val clientId = ClientKey.of(msg)
         val bundle: Bundle = msg.data as Bundle
+        if (citesAnotherSession(clientId, bundle)) {
+            Log.i(TAG, "Status message of client $clientId cites another media delivery session than the current one: ignored")
+            return
+        }
         // the state tells whether the Media Stream Handler is consuming media, which an implicitly launched session needs to know (clause 5.4.2.2)
         clientsSessionData[clientId]?.playbackState = bundle.getString("playbackState", "")
 
@@ -303,6 +318,10 @@ class IncomingMessageHandler(
     private fun handleManifestNotification(msg: Message) {
         val clientId = ClientKey.of(msg)
         val bundle: Bundle = msg.data as Bundle
+        if (citesAnotherSession(clientId, bundle)) {
+            Log.i(TAG, "Manifest notification of client $clientId cites another media delivery session than the current one: ignored")
+            return
+        }
         val parameters = ManifestParameters(
             bundle.getBoolean(SessionHandlerBundleKeys.MPD_DYNAMIC),
             if (bundle.containsKey(SessionHandlerBundleKeys.MPD_DURATION_MS)) bundle.getLong(SessionHandlerBundleKeys.MPD_DURATION_MS) else null,
