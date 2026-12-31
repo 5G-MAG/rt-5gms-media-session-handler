@@ -128,9 +128,16 @@ class ConsumptionReportingController(
                     requestBody
                 )
 
+            // The answer belongs to the media delivery session that sent the report. When that session has ended and another one has begun, the
+            // Media Session Handler no longer maintains the properties of the first one (clause 11.2.2.2 of TS 26.510): its answer is not credited to
+            // the new session (last report, new report event, error event) and does not send the report again under the identifier of the new one
+            val sessionAtPost = clientSessionData.mediaDeliverySessionId
+            fun ofAnotherSession() = clientsSessionData[clientId]?.mediaDeliverySessionId != sessionAtPost
+
             call?.enqueue(object : retrofit2.Callback<Void?> {
                 override fun onResponse(call: Call<Void?>, response: Response<Void?>) {
                     handleResponseCode(response, TAG)
+                    if (ofAnotherSession()) return
                     if (response.isSuccessful) {
                         clientSessionData.consumptionReportingSessionData.lastReport = reportWithSessionId
                         notifyClient(clientId, SessionHandlerEvents.ConsumptionReporting.NEW_CONSUMPTION_REPORT)
@@ -149,6 +156,7 @@ class ConsumptionReportingController(
 
                 override fun onFailure(call: Call<Void?>, t: Throwable) {
                     Log.d(TAG, "Error sending consumption report")
+                    if (ofAnotherSession()) return
                     notifyError(clientId, provisioningSessionId, 0, t.message)
                 }
             })
