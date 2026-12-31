@@ -480,6 +480,7 @@ class QoeMetricsReportingController(
     }
 
     override fun initializeReportingTimer(clientId: Int, delay: Long?) {
+        startOfSession(clientId)
         val clientMetricsReportingConfigurations: ArrayList<ClientMetricsReportingConfiguration> =
             clientsSessionData[clientId]?.serviceAccessInformationSessionData?.serviceAccessInformation?.clientMetricsReportingConfigurations
                 ?: return
@@ -487,6 +488,15 @@ class QoeMetricsReportingController(
         for (clientMetricsReportingConfiguration in clientMetricsReportingConfigurations) {
             activateConfiguration(clientId, delay, clientMetricsReportingConfiguration)
         }
+    }
+
+    /**
+     * The start of the media delivery session, from which reportingStartOffset and reportingDuration count (clause 9.2.3.1 of TS 26.510): the moment its
+     * reporting began. A configuration that the Media AF adds later is measured from that moment too, not from the moment it is added.
+     */
+    private fun startOfSession(clientId: Int): Long {
+        val session = clientsSessionData[clientId] ?: return nowMs()
+        return session.startedAtMs ?: nowMs().also { session.startedAtMs = it }
     }
 
     private fun activateConfiguration(
@@ -499,7 +509,7 @@ class QoeMetricsReportingController(
             clientId,
             clientMetricsReportingConfiguration.metricsReportingConfigurationId
         ) ?: return
-        entry.sessionStartMs = nowMs()
+        entry.sessionStartMs = startOfSession(clientId)
         if (!entry.drawn) {
             entry.selected = shouldReportAccordingToSamplePercentage(clientMetricsReportingConfiguration.samplePercentage)
             entry.drawnFor = clientMetricsReportingConfiguration

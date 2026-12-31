@@ -45,7 +45,10 @@ data class ClientSessionData(
     var manifestGzip: HashMap<String, Boolean> = HashMap(),
     var qoeMetricsReportingSessionData: HashMap<String, QoeMetricsReportingSessionDataEntry> = HashMap(),
     var consumptionReportingSessionData: ConsumptionReportingSessionData = ConsumptionReportingSessionData(),
-    var serviceAccessInformationSessionData: ServiceAccessInformationSessionData = ServiceAccessInformationSessionData()
+    var serviceAccessInformationSessionData: ServiceAccessInformationSessionData = ServiceAccessInformationSessionData(),
+    // the start of the media delivery session (System.nanoTime based, in ms), set when its reporting begins: reportingStartOffset and reportingDuration of
+    // the metrics reporting configurations count from it, also for a configuration that the Media AF adds later; null until then
+    var startedAtMs: Long? = null
 )
 
 /** The value of the Authorization header for an access token, or null without one (RFC 6750) */

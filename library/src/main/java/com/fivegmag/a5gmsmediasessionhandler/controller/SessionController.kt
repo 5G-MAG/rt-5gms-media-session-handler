@@ -52,6 +52,7 @@ class SessionController(
 
     override fun resetClientSession(clientId: Int) {
         clientsSessionData[clientId]?.initializedSession = false
+        clientsSessionData[clientId]?.startedAtMs = null
         clientsSessionData[clientId]?.playbackState = PlayerStates.UNKNOWN
         clientsSessionData[clientId]?.mediaDeliverySessionId = UUID.randomUUID().toString()
     }
