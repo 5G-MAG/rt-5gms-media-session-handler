@@ -113,4 +113,36 @@ class MediaSessionHandlerServiceBindUnitTest {
         assertEquals(listOf(mpd.locator), activated.map { it.getString(Keys.MEDIA_ENTRY_POINT_URL) })
         controller.destroy()
     }
+
+    // Clause 4.2.1 of the architecture specification (the row d80e2332ddcd of the board): the 5GMSd Client is a "receiver of 5GMS downlink media streaming service that may be
+    // accessed through well-defined interfaces/APIs", and "alternatively, the UE may be implemented in a self-contained manner such that interfaces M6d and M7d are not exposed
+    // at all", so exposing them is allowed and not required. The Media Session Handler of the 5GMSd Client exposes M6d through the bound service: the application reaches the
+    // session handling API (create, status, destroy) through the Messenger that the service gives it, and the replies and the notifications come back to it. M7d is the interface
+    // between the application and the Media Player, which is another component (the Media Stream Handler), so it is not tried here
+    @Test
+    fun case_d80e2332ddcd_theBoundServiceGivesTheApplicationTheSessionHandlingApiOfM6dAndSendsItTheRepliesAndTheNotifications() {
+        af.answer("GET", "service-access-information/svc-1", MediaAfDouble.Response(200, Gson().toJson(ServiceAccessInformation("ps1", null, StreamingAccess(arrayListOf(mpd)), null, null))))
+        val controller = Robolectric.buildService(MediaSessionHandlerMessengerService::class.java).create()
+        val service = Messenger(controller.get().onBind(Intent(action)))
+        send(service, SessionHandlerMessageTypes.REGISTER_CLIENT)
+        send(service, SessionHandlerMessageTypes.SET_M5_ENDPOINT, bundleOf("m5BaseUrl" to af.baseUrl))
+        send(service, SessionHandlerMessageTypes.CREATE_MEDIA_DELIVERY_SESSION, bundleOf(Keys.SERVICE_ID to "svc-1", Keys.CONTENT_ID to "movie-7", Keys.ENTRY_POINT to mpd.locator))
+        pump("no reply of the service to CREATE_MEDIA_DELIVERY_SESSION") { received.any { it.what == SessionHandlerMessageTypes.CREATE_MEDIA_DELIVERY_SESSION_REPLY } }
+        val identifier = received.first { it.what == SessionHandlerMessageTypes.CREATE_MEDIA_DELIVERY_SESSION_REPLY }.data.getString(Keys.MEDIA_DELIVERY_SESSION_IDENTIFIER)
+        assertNotNull(identifier)
+
+        // the status of the session is asked for over M6d and answered
+        send(service, SessionHandlerMessageTypes.GET_SESSION_STATUS, bundleOf(Keys.MEDIA_DELIVERY_SESSION_IDENTIFIER to identifier!!))
+        pump("no reply of the service to GET_SESSION_STATUS") { received.any { it.what == SessionHandlerMessageTypes.GET_SESSION_STATUS_REPLY } }
+        val status = received.first { it.what == SessionHandlerMessageTypes.GET_SESSION_STATUS_REPLY }.data
+        assertEquals(identifier, status.getString(Keys.MEDIA_DELIVERY_SESSION_IDENTIFIER))
+        assertEquals(SessionHandlingStates.ACTIVE, status.getString(Keys.SESSION_HANDLING_STATE))
+
+        // the session is destroyed over M6d and the application is notified
+        send(service, SessionHandlerMessageTypes.DESTROY_MEDIA_DELIVERY_SESSION, bundleOf(Keys.MEDIA_DELIVERY_SESSION_IDENTIFIER to identifier))
+        pump("no SESSION_HANDLING_TERMINATED notification") {
+            received.map { it.data }.any { it.getString(Keys.EVENT) == SessionHandlerEvents.Notification.SESSION_HANDLING_TERMINATED }
+        }
+        controller.destroy()
+    }
 }
