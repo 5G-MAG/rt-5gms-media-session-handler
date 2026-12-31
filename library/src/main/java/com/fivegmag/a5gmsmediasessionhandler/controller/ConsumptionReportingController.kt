@@ -428,9 +428,12 @@ class ConsumptionReportingController(
             clientsSessionData[clientId]?.consumptionReportingSessionData?.selected = selected
             if (selected) {
                 // the procedure is activated for the client that the new draw selects, as it is deactivated for the one that it does not (a session that
-                // has ended stays stopped, and one that has not started reporting activates it with the rest)
-                if (clientsSessionData[clientId]?.initializedSession == true && !sessionHasEnded(clientId)) activate(clientId)
-                startReportingTimer(clientId)
+                // has ended stays stopped, and one that has not started reporting activates it with the rest: the report of the start of consumption is
+                // requested then, and no timer is armed before it)
+                if (clientsSessionData[clientId]?.initializedSession == true) {
+                    if (!sessionHasEnded(clientId)) activate(clientId)
+                    startReportingTimer(clientId)
+                }
             } else {
                 stopReportingTimer(clientId)
             }

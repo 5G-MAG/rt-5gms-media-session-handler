@@ -992,9 +992,12 @@ class QoeMetricsReportingController(
                     shouldReportAccordingToSamplePercentage(updatedConfiguration.samplePercentage)
                 if (qoeMetricsReportingSessionDataEntry.selected) {
                     // the procedure is activated for the configuration that the new draw selects, as it is deactivated for one that it does not (a session
-                    // that has ended stays stopped, and one that has not started reporting activates it with the rest)
-                    if (clientsSessionData[clientId]?.initializedSession == true && !sessionHasEnded(clientId)) activate(clientId, qoeMetricsReportingSessionDataEntry)
-                    startSingleReportingTimer(clientId, 0, updatedConfiguration)
+                    // that has ended stays stopped, and one that has not started reporting activates it with the rest: the window of reportingStartOffset
+                    // and reportingDuration counts from that start, so no timer is armed before it)
+                    if (clientsSessionData[clientId]?.initializedSession == true) {
+                        if (!sessionHasEnded(clientId)) activate(clientId, qoeMetricsReportingSessionDataEntry)
+                        startSingleReportingTimer(clientId, 0, updatedConfiguration)
+                    }
                 } else {
                     stopSingleReportingTimer(qoeMetricsReportingSessionDataEntry)
                     deactivate(clientId, qoeMetricsReportingSessionDataEntry)
