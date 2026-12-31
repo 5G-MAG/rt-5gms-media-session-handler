@@ -220,7 +220,10 @@ class MediaDeliverySessionRowsUnitTest {
         val version4 = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
         for (identifier in identifiers) {
             assertTrue(identifier, version4.matches(identifier))
-            for (private in listOf("svc-1", "movie-7", clientId.toString(), secondId.toString(), mpd.locator)) assertFalse(identifier + " holds " + private, identifier.contains(private))
+            // the strings of the service, the content and the Media Entry Point cannot occur in a hex UUID by chance; the short decimal key of a client can (a random UUID holds
+            // a given three digit number about once in 190), so a search for it would fail now and then for a correct identifier: the client part is shown by the random form and by the three
+            // identifiers that differ, two of them from one client
+            for (private in listOf("svc-1", "movie-7", mpd.locator)) assertFalse(identifier + " holds " + private, identifier.contains(private))
         }
         assertEquals(3, identifiers.toSet().size)
     }
