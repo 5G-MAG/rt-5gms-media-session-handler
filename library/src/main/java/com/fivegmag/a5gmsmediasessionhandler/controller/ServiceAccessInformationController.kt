@@ -511,7 +511,7 @@ class ServiceAccessInformationController(
         var periodByMaxAgeHeader = getMaxAge(headers)
 
         val ageHeader = headers.get("Age")
-        if (null != ageHeader && -1 != periodByMaxAgeHeader.toInt()) {
+        if (null != ageHeader && -1L != periodByMaxAgeHeader) {
             periodByMaxAgeHeader = maxOf(0L, periodByMaxAgeHeader - ageHeader.toLong())
         }
 
@@ -540,19 +540,20 @@ class ServiceAccessInformationController(
         defaultPeriodInSec: Long
     ): Long = maxOf(minimumRefreshSeconds, computeRefreshTimerValue(periodByMaxAgeHeader, periodByExpiresHeader, defaultPeriodInSec))
 
+    // -1 is the value of a period that the response does not give; the periods are Long, so the test is on the Long (a period of 4294967295 s is -1 as an Int)
     private fun computeRefreshTimerValue(
         periodByMaxAgeHeader: Long,
         periodByExpiresHeader: Long,
         defaultPeriodInSec: Long
     ): Long {
         var periodInSec: Long = defaultPeriodInSec
-        if (periodByMaxAgeHeader.toInt() != -1
-            && periodByExpiresHeader.toInt() != -1
+        if (periodByMaxAgeHeader != -1L
+            && periodByExpiresHeader != -1L
         ) {
             periodInSec = listOf<Long>(periodByMaxAgeHeader, periodByExpiresHeader).min()
-        } else if (periodByMaxAgeHeader.toInt() != -1) {
+        } else if (periodByMaxAgeHeader != -1L) {
             periodInSec = periodByMaxAgeHeader
-        } else if (periodByExpiresHeader.toInt() != -1) {
+        } else if (periodByExpiresHeader != -1L) {
             periodInSec = periodByExpiresHeader
         }
 
