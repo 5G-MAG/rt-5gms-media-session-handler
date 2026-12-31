@@ -621,18 +621,21 @@ class QoeMetricsReportingController(
         timer.scheduleAtFixedRate(
             object : TimerTask() {
                 override fun run() {
+                    // a change of the configuration does not restart a running timer: the window and the request are those of the configuration as the
+                    // Media AF has it now
+                    val configuration = currentConfigurationOf(clientId, clientMetricsReportingConfiguration)
                     // periodic reports only while the window of reportingStartOffset and reportingDuration is open
-                    val window = windowOf(clientMetricsReportingConfiguration)
+                    val window = windowOf(configuration)
                     val elapsed = nowMs() - qoeMetricsReportingSessionDataEntry.sessionStartMs
                     if (window.hasEnded(elapsed)) {
                         cancel()
                         return
                     }
                     if (!window.hasStarted(elapsed)) return
-                    if (!located(clientMetricsReportingConfiguration)) return
+                    if (!located(configuration)) return
                     requestMetricsForSchemeFromClient(
                         clientId,
-                        clientMetricsReportingConfiguration
+                        configuration
                     )
                 }
             },
@@ -642,6 +645,11 @@ class QoeMetricsReportingController(
 
         qoeMetricsReportingSessionDataEntry.reportingTimer = timer
     }
+
+    /** The configuration of the Service Access Information with the identifier of the one that a timer was armed with; that one when the Service Access Information has none (a manifest or RAN configuration) */
+    private fun currentConfigurationOf(clientId: Int, configuration: ClientMetricsReportingConfiguration): ClientMetricsReportingConfiguration =
+        clientsSessionData[clientId]?.serviceAccessInformationSessionData?.serviceAccessInformation?.clientMetricsReportingConfigurations
+            ?.find { it.metricsReportingConfigurationId == configuration.metricsReportingConfigurationId } ?: configuration
 
     /** Metrics reporting is active from the draw that selects the client for a configuration, with or without a timer */
     private fun activate(clientId: Int, entry: QoeMetricsReportingSessionDataEntry) {
