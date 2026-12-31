@@ -38,7 +38,7 @@ class EdgeEnablerClientUnitTest {
     // ---- EDGE-4: clause 7.2.2.2.2 of TS 24.558
 
     @Test
-    fun theServiceProvisioningRequestIsAPostWithTheEecIdToTheRequestResource() {
+    fun case_8135333307dd_theServiceProvisioningRequestIsAPostWithTheEecIdToTheRequestResource() {
         ecs.answer("POST", "/eecs-serviceprovisioning/v1/request", EdgeServerDouble.Response(200, provisioningAnswer()))
         client.requestServiceProvisioning(ecs.apiRoot)
         val request = ecs.requests.single()
@@ -49,7 +49,7 @@ class EdgeEnablerClientUnitTest {
     }
 
     @Test
-    fun theEdgeEnablerServersOfTheResponseAreReturned() {
+    fun case_8135333307dd_theEdgeEnablerServersOfTheResponseAreReturned() {
         ecs.answer("POST", "/eecs-serviceprovisioning/v1/request", EdgeServerDouble.Response(200, provisioningAnswer()))
         val servers = client.requestServiceProvisioning(ecs.apiRoot)
         assertEquals(listOf("ees-1", "ees-2"), servers.map { it.eesId })
@@ -91,7 +91,7 @@ class EdgeEnablerClientUnitTest {
     // ---- EDGE-1, registration: clause 5.2.2.2.2 of TS 24.558
 
     @Test
-    fun theEecRegistersWithAPostOfTheEecIdOnTheRegistrationsCollectionAndKeepsTheLocation() {
+    fun case_42a4ecb0102c_theEecRegistersWithAPostOfTheEecIdOnTheRegistrationsCollectionAndKeepsTheLocation() {
         ees.answer("POST", "/eees-eecregistration/v1/registrations", EdgeServerDouble.Response(201, """{"eecId": "eec-1", "eecCntxId": "ctx-9"}""", "/eees-eecregistration/v1/registrations/r1"))
         val registration = client.register(ees.apiRoot)
         val request = ees.requests.single()
@@ -128,7 +128,7 @@ class EdgeEnablerClientUnitTest {
         {"eas": {"easId": "com.example.media", "endPt": {"ipv4Addrs": ["192.0.2.7"]}}}]}"""
 
     @Test
-    fun theDiscoveryIsAPostWithTheRequestorAndTheFilterOfTheTemplate() {
+    fun case_42a4ecb0102c_theDiscoveryIsAPostWithTheRequestorAndTheFilterOfTheTemplate() {
         ees.answer("POST", discoveryPath, EdgeServerDouble.Response(200, discoveryAnswer))
         client.discover(ees.apiRoot, EasDiscoveryTemplate(easId = "com.example.media", easType = "media", easFeatures = arrayListOf("f1", "f2")))
         val body = json(ees.requests.single().body)
@@ -152,7 +152,7 @@ class EdgeEnablerClientUnitTest {
     }
 
     @Test
-    fun theDiscoveredEasInstancesAreReturnedWithTheirEndpoints() {
+    fun case_42a4ecb0102c_theDiscoveredEasInstancesAreReturnedWithTheirEndpoints() {
         ees.answer("POST", discoveryPath, EdgeServerDouble.Response(200, discoveryAnswer))
         val found = client.discover(ees.apiRoot, EasDiscoveryTemplate(easId = "com.example.media"))
         assertEquals(2, found.size)
