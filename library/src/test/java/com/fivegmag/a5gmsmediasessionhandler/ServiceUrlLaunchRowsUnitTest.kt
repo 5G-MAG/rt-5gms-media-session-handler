@@ -195,6 +195,61 @@ class ServiceUrlLaunchRowsUnitTest {
         assertTrue(sent.any { it.event == SessionHandlerEvents.Error.ERROR_SESSION_HANDLING })
     }
 
+    // Table 12.4-1, content-type: "More than one occurrence of this parameter may be present in the Service URL to indicate that more than one type of Media Entry Point is
+    // acceptable. Used by the Media Session Handler to eliminate unacceptable Media Entry Points from those listed in the Service Access Information. It is an error to
+    // supply this parameter if an explicit Media Entry Point is specified using media-entry-point." Each value is an acceptable type, the entry points of any other type
+    // are eliminated (the Media Player is given one that is left), none left is not found, and the parameter together with media-entry-point is refused
+    @Test
+    fun case_e3186015d67b_everyContentTypeValueIsAnAcceptableTypeTheOthersAreEliminatedAndTheParameterIsAnErrorWithMediaEntryPoint() {
+        serve(listOf(hls, mpd, mp4))
+        assertEquals(200, launch(url("content-type=${encoded("video/mp4")}")))
+        assertEquals(listOf(mp4.locator), entryPointsOfPlayback())
+        sent.clear()
+        // a second occurrence makes a second type acceptable, whichever of the two comes first: the type that no entry point has does not eliminate the one that has it
+        assertEquals(200, launch(url("content-type=${encoded("audio/mp4")}&content-type=${encoded("video/mp4")}")))
+        assertEquals(listOf(mp4.locator), entryPointsOfPlayback())
+        sent.clear()
+        assertEquals(200, launch(url("content-type=${encoded("video/mp4")}&content-type=${encoded("audio/mp4")}")))
+        assertEquals(listOf(mp4.locator), entryPointsOfPlayback())
+        sent.clear()
+        // none of the types is that of an entry point of the Service Access Information: every one is eliminated and nothing is started
+        assertEquals(404, launch(url("content-type=${encoded("audio/mp4")}&content-type=${encoded("audio/aac")}")))
+        assertNull(playback())
+        sent.clear()
+        // with an explicit Media Entry Point it is an error: the URL is refused and nothing is asked of the Media AF
+        af.requests.clear()
+        assertEquals(400, launch(url("media-entry-point=${encoded("${af.apiRoot}/c/live.mpd")}&content-type=${encoded(ContentTypes.DASH)}")))
+        assertEquals(0, af.requests.size)
+        assertNull(playback())
+    }
+
+    // Clause 12.4: "The remaining query parameters are used for client-side filtering of Media Entry Point information provided in the Service Access Information and
+    // selection of one Media Entry Point by the Media Session Handler. (They are mutually exclusive with the media-entry-point parameter.) In this case, media playback by the
+    // Media Stream Handler (Media Player or Media Streamer) is launched by the Media Session Handler with its chosen Media Entry Point." The filtering parameters content-type and
+    // profile, each of them and both, are refused with media-entry-point (nothing is asked of the Media AF and nothing is launched); without it the Media Session Handler
+    // launches the Media Player with the Media Entry Point that it chose, before it answers the application, and tells the application which one it is
+    @Test
+    fun case_fc22f9ad0234_theFilteringParametersAreRefusedWithMediaEntryPointAndWithoutItTheMediaSessionHandlerLaunchesThePlaybackWithItsChosenMediaEntryPoint() {
+        serve(listOf(hls, mpd, mp4))
+        val explicit = "media-entry-point=${encoded("${af.apiRoot}/c/live.mpd")}"
+        val dashType = "content-type=${encoded(ContentTypes.DASH)}"
+        val dashProfile = "profile=${encoded("urn:mpeg:dash:profile:isoff-live:2011")}"
+        for (filter in listOf(dashType, dashProfile, "$dashType&$dashProfile")) {
+            sent.clear()
+            af.requests.clear()
+            assertEquals(filter, 400, launch(url("$explicit&$filter")))
+            assertEquals(filter, 0, af.requests.size)
+            assertNull(filter, playback())
+        }
+        sent.clear()
+        assertEquals(200, launch(url(dashProfile)))
+        assertEquals(listOf(mpd.locator), entryPointsOfPlayback())
+        val types = sent.mapNotNull { it.type }
+        assertTrue(types.contains(SessionHandlerMessageTypes.TRIGGER_PLAYBACK))
+        assertTrue(types.indexOf(SessionHandlerMessageTypes.TRIGGER_PLAYBACK) < types.indexOf(SessionHandlerMessageTypes.LAUNCH_SERVICE_URL_REPLY))
+        assertEquals(mpd.locator, sent.single { it.event == SessionHandlerEvents.Notification.SESSION_HANDLING_ACTIVATED }.values[Keys.MEDIA_ENTRY_POINT_URL])
+    }
+
     // Clause 12.4, last paragraph: without the media-entry-point and the filtering parameters only media session handling is initiated
     @Test
     fun case_1f200ce6863d_withoutMediaParametersOnlyMediaSessionHandlingIsInitiatedForTheProvisioningSession() {
