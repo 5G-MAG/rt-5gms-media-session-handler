@@ -290,8 +290,9 @@ class ConsumptionReportingController(
         val clientConsumptionReportingConfiguration: ClientConsumptionReportingConfiguration =
             clientsSessionData[clientId]?.serviceAccessInformationSessionData?.serviceAccessInformation?.clientConsumptionReportingConfiguration
                 ?: return
+        // The interval is in seconds (clause 9.2.3.1 of TS 26.510): the milliseconds are computed in Long, an Int product wraps round for 2147484 s and more
         val reportingInterval =
-            (clientConsumptionReportingConfiguration.reportingInterval ?: return).times(1000).toLong()
+            (clientConsumptionReportingConfiguration.reportingInterval ?: return).toLong() * 1000L
         if (reportingInterval <= 0) return
         val timer = Timer()
         var finalDelay = delay
