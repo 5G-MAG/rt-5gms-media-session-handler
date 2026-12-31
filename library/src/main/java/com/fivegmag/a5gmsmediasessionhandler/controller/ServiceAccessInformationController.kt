@@ -493,9 +493,9 @@ class ServiceAccessInformationController(
                         ) {
                             call.cancel()
                             // clause 5.3.2.3: the Media Session Handler checks periodically; a check that gets no answer does not end the checking,
-                            // unless the timer was stopped meanwhile (the media delivery session ended)
+                            // unless this chain was stopped meanwhile (the media delivery session ended, or another session or chain has its own timer now)
                             val data = clientsSessionData[sendingUid]?.serviceAccessInformationSessionData
-                            if (data?.requestTimer != null) {
+                            if (data != null && !sessionEnded()) {
                                 startServiceAccessInformationUpdateTimer(data.responseHeaders ?: Headers.Builder().build(), sendingUid, provisioningSessionId)
                             }
                         }
